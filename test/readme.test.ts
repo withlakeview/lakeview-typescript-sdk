@@ -6,6 +6,17 @@ import { test } from 'node:test';
 
 const root = join(import.meta.dirname, '..');
 
+// The README shows the client once, in its quick start, and says the later
+// snippets use it together with a `videoId`. A snippet that leaves them out
+// gets them here, so it is checked as the reader would run it.
+function complete(snippet: string): string {
+  const lines: string[] = [];
+  if (!/import \{[^}]*\bLakeview\b[^}]*\} from '@withlakeview\/sdk'/.test(snippet)) lines.push("import { Lakeview } from '@withlakeview/sdk';");
+  if (!/const lakeview =/.test(snippet)) lines.push("const lakeview = new Lakeview({ token: 'token' });");
+  lines.push('declare const videoId: string;', 'declare const screeningId: string;');
+  return `${lines.join('\n')}\n${snippet}`;
+}
+
 test('every TypeScript snippet in the README type-checks against the SDK', () => {
   const readme = readFileSync(join(root, 'README.md'), 'utf8');
   const snippets = [...readme.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1]!);
@@ -15,7 +26,7 @@ test('every TypeScript snippet in the README type-checks against the SDK', () =>
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder);
   try {
-    snippets.forEach((snippet, index) => writeFileSync(join(folder, `snippet-${index + 1}.ts`), snippet));
+    snippets.forEach((snippet, index) => writeFileSync(join(folder, `snippet-${index + 1}.ts`), complete(snippet)));
     writeFileSync(
       join(folder, 'tsconfig.json'),
       JSON.stringify({

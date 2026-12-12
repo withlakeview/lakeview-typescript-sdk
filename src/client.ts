@@ -20,8 +20,16 @@ import { AudioTracks, Uploads } from './uploads.ts';
 /**
  * The client for the Lakeview API. Each part of the API is a property:
  *
- *     const lakeview = new Lakeview({ token: process.env.LAKEVIEW_TOKEN });
+ *     const lakeview = new Lakeview({ token: process.env.LAKEVIEW_API_TOKEN });
  *     const video = await lakeview.videos.get('vid_123');
+ *
+ * An API request is sent up to 3 times: again when the server marks the error
+ * as retryable (a 429 or a 5xx when it says nothing), and again when no answer
+ * arrives. Between tries the SDK waits 250 ms, then 500 ms, plus the time the
+ * server asks for, at most 300 seconds. Only the last failure is thrown.
+ *
+ * The upload of one part may take 300 seconds. A download has no limit on its
+ * whole time: it fails, and is tried again, when no byte arrives for 60 seconds.
  */
 export class Lakeview {
   readonly apiTokens: ApiTokensOperations;
