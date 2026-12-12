@@ -8,8 +8,8 @@
 #      section and no tag yet.
 #   2. scripts/q.sh and scripts/runtimes.sh pass.
 #   3. The package is published to npm, and then the tag v<version> is pushed.
-#      Publishing comes first: when it fails, nothing is tagged and the script
-#      can simply be run again.
+#      Run it again after a step failed: a version npm already has is not
+#      published again, and a tag that already points at HEAD is kept.
 #
 # An npm version can be removed only for a short time after it is published, so
 # step 3 asks before it runs.
@@ -28,7 +28,9 @@ git fetch -q origin main --tags
 version="$(node -p "require('./package.json').version")"
 tag="v$version"
 grep -q "^## $version\$" CHANGELOG.md || die "CHANGELOG.md has no section for $version."
-[ -z "$(git tag -l "$tag")" ] || die "$tag exists already; raise the version in package.json first."
+if [ -n "$(git tag -l "$tag")" ] && [ "$(git rev-parse "$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
+  die "$tag exists already on another commit; raise the version in package.json first."
+fi
 
 bash scripts/q.sh
 bash scripts/runtimes.sh
@@ -42,8 +44,12 @@ fi
 read -r -p "release: tag $tag and publish @withlakeview/sdk $version to npm? [y/N] " answer
 [ "$answer" = y ] || die "stopped; nothing was tagged or published."
 
-npm publish
-git tag "$tag"
+if [ "$(npm view "@withlakeview/sdk@$version" version 2>/dev/null)" = "$version" ]; then
+  echo "release: npm already has $version; not published again."
+else
+  npm publish
+fi
+[ -n "$(git tag -l "$tag")" ] || git tag "$tag"
 LEFTHOOK=0 git push origin "$tag"
-gh release create "$tag" --title "$tag" --notes "See CHANGELOG.md."
+gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "See CHANGELOG.md."
 echo "release: published @withlakeview/sdk $version and tagged $tag"

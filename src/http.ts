@@ -76,12 +76,13 @@ const API_TIMEOUT_MS = 8_000;
 
 const STORAGE_TRIES = 3;
 const STORAGE_RETRY_BASE_MS = 100;
+/** How long the upload of one part may take, answer included. */
+const STORAGE_PUT_MS = 300_000;
 /**
- * How long a storage transfer may go without progress: until the answer's
- * headers arrive, and then between two pieces of a download. It is not a limit
- * on the whole transfer, which for a large object takes longer than this.
+ * How long a download may go without a byte arriving. It is not a limit on the
+ * whole download: a large original takes far longer than any fixed limit.
  */
-const STORAGE_STALL_MS = 300_000;
+const STORAGE_GET_SILENCE_MS = 60_000;
 
 function parseJson(text: string): unknown {
   if (text === '') return undefined;
@@ -180,14 +181,15 @@ export class Http {
   /**
    * Sends a request to a presigned storage URL: without the API token, and
    * without following a redirect, which would hand the signed URL to another
-   * host. `read` turns one answer into the result; when it throws a
-   * StorageError that can be tried again, the request is sent again.
+   * host. `read` turns one answer into the result. A download starts `silence`
+   * before it waits for bytes and stops it when they arrive. When `read` throws
+   * a StorageError that can be tried again, the request is sent again.
    */
   async storage<T>(
     method: 'GET' | 'PUT',
     url: string,
     init: { body?: () => BodyInit | Promise<BodyInit>; headers?: Record<string, string>; signal?: AbortSignal | undefined },
-    read: (response: Response, progressed: () => void) => Promise<T>,
+    read: (response: Response, silence: { start(): void; stop(): void }) => Promise<T>,
   ): Promise<T> {
     const where = `Storage ${method} ${withoutQuery(url)}`;
     for (let attempt = 1; ; attempt++) {
@@ -198,11 +200,14 @@ export class Http {
       const body = init.body ? await init.body() : undefined;
       const stalled = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const progressed = (): void => {
-        clearTimeout(timer);
-        timer = setTimeout(() => stalled.abort(), STORAGE_STALL_MS);
+      const silence = {
+        start: (): void => {
+          clearTimeout(timer);
+          timer = setTimeout(() => stalled.abort(), method === 'GET' ? STORAGE_GET_SILENCE_MS : STORAGE_PUT_MS);
+        },
+        stop: (): void => clearTimeout(timer),
       };
-      progressed();
+      silence.start();
       try {
         let response: Response;
         try {
@@ -220,8 +225,10 @@ export class Http {
           await response.body?.cancel().catch(() => {});
           throw new StorageError(`${where} failed with HTTP ${response.status}.`, response.status);
         }
-        progressed();
-        return await read(response, progressed);
+        // An upload's limit covers the whole part. A download's runs only while the
+        // SDK waits for storage's next bytes, so a slow destination is not mistaken for a silent storage.
+        if (method === 'GET') silence.stop();
+        return await read(response, silence);
       } catch (error) {
         init.signal?.throwIfAborted();
         if (!(error instanceof StorageError)) throw error;

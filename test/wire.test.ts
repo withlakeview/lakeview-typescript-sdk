@@ -51,3 +51,24 @@ test('the meta of an answer is read beside the resource', async () => {
   assert.deepEqual(operation.meta, { pollAfterSeconds: 4, partial: false });
   assert.deepEqual(operation.progress.stages, {});
 });
+
+test('folders.get with include returns its Folders and Videos as typed records', async () => {
+  const folder = (id: string, name: string, relationships?: object) => ({
+    id,
+    type: 'folders',
+    attributes: { team_id: 42, created_by: null, name, parent_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+    ...(relationships ? { relationships } : {}),
+  });
+  const data = folder('9', 'Webinars', {
+    subfolders: { data: [{ id: '11', type: 'folders' }, { id: '10', type: 'folders' }] },
+    videos: { data: [{ id: 'vid-b', type: 'videos' }, { id: 'vid-a', type: 'videos' }] },
+  });
+  const included = [folder('10', 'Q1'), folder('11', 'Q2'), videoResource('vid-a'), videoResource('vid-b', { title: 'Second' })];
+  const { lakeview, sent } = fakeClient([json({ data, included, meta: { subfolders_count: 2, videos_count: 2 } })]);
+
+  const read = await lakeview.folders.get('9', { include: ['subfolders', 'videos'] });
+  assert.equal(sent[0]!.url.search, '?include=subfolders%2Cvideos');
+  assert.deepEqual(read.subfolders?.map((each) => [each.id, each.name]), [['11', 'Q2'], ['10', 'Q1']]);
+  assert.deepEqual(read.videos?.map((each) => [each.id, each.title]), [['vid-b', 'Second'], ['vid-a', 'Title of vid-a']]);
+  assert.deepEqual(read.meta, { subfoldersCount: 2, videosCount: 2 });
+});

@@ -39,7 +39,7 @@ export interface UploadOptions {
    * Called with the Upload Session before the first part goes up. Keep its id:
    * when the upload fails part-way, `uploads.resume()` continues from it.
    */
-  onSession?: (session: UploadSession) => void;
+  onSession?: (session: UploadSession) => unknown;
   /** The Folder to file the Video in. */
   folderId?: number | string;
   /** Stops the upload: no further part is started once it is aborted. */
@@ -174,7 +174,7 @@ export class Uploads extends UploadsOperations {
 
   async #run(plan: UploadPlan, file: UploadSource, options: UploadOptions, call: RequestOptions): Promise<UploadResult> {
     const { meta: _, ...session } = plan;
-    options.onSession?.(session);
+    await options.onSession?.(session);
     const parts = await uploadParts(this.http, file, plan, options);
     if (parts === null) return { session, video: null, complete: false };
 

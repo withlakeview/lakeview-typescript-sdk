@@ -144,7 +144,7 @@ It throws `OperationFailedError` when the operation ends `failed` or `cancelled`
 
 ### Exports
 
-`exports.library(destination)` asks Lakeview for an export of the whole library, waits for it, and downloads every file. `exports.video(videoId, destination)` does the same for one video. Pass `tiers: ['renditions']` to include the encoded renditions. `directory(path)` from `@withlakeview/sdk/node` is a destination that writes into a folder; write your own `ExportDestination` to store the files elsewhere, such as in a bucket from a Worker.
+`exports.library(destination)` asks Lakeview for an export of the whole library, waits for it, and downloads every file. `exports.video(videoId, destination)` does the same for one video. Pass `tiers: ['renditions']` to include the encoded renditions. `directory(path)` from `@withlakeview/sdk/node` is a destination that writes into a folder; write your own `ExportDestination` to store the files elsewhere, such as in a bucket from a Worker. A download has no limit on its total time; it fails, and is tried again, when no byte arrives for 60 seconds.
 
 ```ts
 import { Lakeview } from '@withlakeview/sdk';

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, test } from 'node:test';
-import { ExportObjectMissingError, InvalidArgumentError, StorageError, UnsafeExportKeyError } from '../src/index.ts';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import { ExportObjectMissingError, InvalidArgumentError, Lakeview, StorageError, UnsafeExportKeyError } from '../src/index.ts';
 import { directory, openFile } from '../src/node.ts';
 import { fakeClient, json, videoResource } from './support/fake.ts';
 
@@ -141,4 +141,54 @@ test('an upload names its session before the first part, and a file that cannot 
   assert.deepEqual(seen, ['u-7']);
   assert.equal(sent.length, 1);
   assert.deepEqual(slept, []);
+});
+
+test('a download fails after 60 seconds without a byte, however long it has run, and is tried again', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const sent: string[] = [];
+    let arrive: (text: string) => void = () => {};
+    const lakeview = new Lakeview({
+      token: 't',
+      baseUrl: 'https://api.example.test/api/v1',
+      sleep: async () => {},
+      fetch: async (input, init) => {
+        sent.push(String(input).split('?')[0]!);
+        if (sent.length === 1) return manifest([{ key: 'source.mp4', url: SIGNED }]);
+        if (sent.length === 3) return new Response('source-bytes');
+        // The first download sends bytes when told to, and ends only when the SDK gives up on it.
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              arrive = (text) => controller.enqueue(new TextEncoder().encode(text));
+              init!.signal!.addEventListener('abort', () => controller.error(init!.signal!.reason));
+            },
+          }),
+        );
+      },
+    });
+    const turn = () => new Promise((resolve) => setImmediate(resolve));
+    const download = lakeview.exports.video('vid-1', directory(join(folder, 'out')));
+    await turn();
+    await turn();
+
+    // Ten minutes in all, with a byte every 50 seconds: slow, but never silent for 60.
+    for (let piece = 0; piece < 12; piece++) {
+      mock.timers.tick(50_000);
+      arrive('x');
+      await turn();
+    }
+    assert.equal(sent.length, 2);
+
+    mock.timers.tick(59_000);
+    await turn();
+    assert.equal(sent.length, 2);
+    mock.timers.tick(1_000);
+
+    assert.deepEqual((await download).downloadedKeys, ['source.mp4']);
+    assert.equal(sent.length, 3);
+    assert.equal(await readFile(join(folder, 'out/source.mp4'), 'utf8'), 'source-bytes');
+  } finally {
+    mock.timers.reset();
+  }
 });
