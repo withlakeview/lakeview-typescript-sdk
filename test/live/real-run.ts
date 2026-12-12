@@ -1,0 +1,84 @@
+// A run against a real Lakeview, for a maintainer to see the SDK work end to
+// end: a test account, upload a small file, read, list, wait on an Operation, delete.
+//
+//   LAKEVIEW_BASE_URL=https://lakeview.test/api/v1 node test/live/real-run.ts <video file>
+//
+// Without LAKEVIEW_TOKEN it asks the API for a test account and uses its key.
+// The key is never printed. Not part of `npm test`: it needs a server.
+import { ApiError, Lakeview, LakeviewError } from '../../src/index.ts';
+import { openFile } from '../../src/node.ts';
+
+const baseUrl = process.env.LAKEVIEW_BASE_URL;
+const path = process.argv[2];
+if (!baseUrl || !path) {
+  console.error('usage: LAKEVIEW_BASE_URL=<address>/api/v1 node test/live/real-run.ts <video file>');
+  process.exit(2);
+}
+
+let failed = 0;
+// A step that fails is tried again after a pause: a test account's key cannot
+// be read a second time, so the run must not end on a passing hiccup.
+async function step<T>(name: string, run: () => Promise<T>, show: (value: T) => string, tries = 1): Promise<T | undefined> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const value = await run();
+      console.log(`ok    ${name}: ${show(value)}`);
+      return value;
+    } catch (error) {
+      const detail = error instanceof ApiError ? `${error.status} ${error.kind}: ${error.message}` : error instanceof LakeviewError ? `${error.kind}: ${error.message}` : String(error);
+      console.log(`${attempt < tries ? 'again' : 'FAIL '} ${name}: ${detail}`);
+      if (attempt >= tries) {
+        failed++;
+        return undefined;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+    }
+  }
+}
+
+let token = process.env.LAKEVIEW_TOKEN;
+if (!token) {
+  const account = await step('testAccounts.create', () => new Lakeview({ baseUrl }).testAccounts.create(), (created) => `test account ${created.id}, expires ${created.expiresAt}`);
+  token = account?.token;
+}
+if (!token) process.exit(1);
+const lakeview = new Lakeview({ baseUrl, token });
+
+const upload = await step(
+  'uploads.start',
+  async () => lakeview.uploads.start(await openFile(path)),
+  (result) => `session ${result.session.id} (${result.session.totalParts} parts), video ${result.video?.id}, complete ${result.complete}`,
+);
+const videoId = upload?.video?.id;
+if (videoId) {
+  await step('videos.get', () => lakeview.videos.get(videoId, { include: ['renditions'] }), (video) => `"${video.title}" status ${video.status}, ${video.fileSize} bytes`);
+  await step('videos.update', () => lakeview.videos.update(videoId, { title: 'SDK real run', tags: ['sdk-real-run'] }), (video) => `title "${video.title}", tags ${video.tags.join(',')}`);
+  await step('videos.list', () => lakeview.videos.list().toArray(), (videos) => `${videos.length} videos, ours listed: ${videos.some((video) => video.id === videoId)}`);
+  await step('videos.page', () => lakeview.videos.page(1), (page) => `page ${page.page} of ${page.lastPage}, total ${page.total}`);
+  await step('stats.dailyRows', () => lakeview.stats.dailyRows({ from: new Date().toISOString().slice(0, 10) }).toArray(), (rows) => `${rows.length} rows`);
+  // A Video cannot be reprocessed while its first processing is still running.
+  await step(
+    'processing to end',
+    async () => {
+      for (let poll = 1; ; poll++) {
+        const video = await lakeview.videos.get(videoId);
+        if (['completed', 'failed', 'partial'].includes(String(video.processingStatus))) return video;
+        if (poll >= 60) throw new Error(`processing was still ${video.processingStatus} after ${poll} polls`);
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+      }
+    },
+    (video) => `processing ${video.processingStatus}, status ${video.status}`,
+  );
+  const operation = await step('videos.reprocess', () => lakeview.videos.reprocess(videoId), (started) => `operation ${started.id} (${started.type}) ${started.status}`, 8);
+  if (operation) {
+    await step('operations.wait', () => lakeview.operations.wait(operation.id, { maxPolls: 90 }), (done) => `operation ${done.id} ${done.status}`, 3);
+  }
+  await step('videos.delete', () => lakeview.videos.delete(videoId), () => 'deleted');
+  await step('videos.get after delete', () => lakeview.videos.get(videoId).then(
+    () => { throw new Error('the deleted video is still there'); },
+    (error) => { if (error instanceof ApiError && error.kind === 'resource_not_found') return error; throw error; },
+  ), (error) => `404 ${error.kind}, trace id ${error.traceId}`);
+}
+
+console.log(failed === 0 ? 'real run: every step passed' : `real run: ${failed} steps failed`);
+process.exit(failed === 0 ? 0 : 1);

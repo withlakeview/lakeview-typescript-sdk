@@ -1,0 +1,48 @@
+{
+  "name": "@withlakeview/sdk",
+  "version": "0.1.0",
+  "description": "Typed client for the Lakeview video API: uploads, videos, live streams, exports and webhooks.",
+  "license": "MIT",
+  "author": "Sidrit Trandafili",
+  "homepage": "https://withlakeview.com/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/withlakeview/lakeview-typescript-sdk.git"
+  },
+  "bugs": "https://github.com/withlakeview/lakeview-typescript-sdk/issues",
+  "keywords": ["lakeview", "video", "api", "sdk", "upload", "live-streaming", "webhooks"],
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "CHANGELOG.md"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/fix-declarations.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test --test-reporter=dot 'test/**/*.test.ts'",
+    "q": "bash scripts/q.sh",
+    "prepare": "lefthook install || true",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "^5.9.0"
+  }
+}

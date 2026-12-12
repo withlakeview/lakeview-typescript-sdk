@@ -1,0 +1,38 @@
+---
+paths:
+    - 'src/**'
+---
+
+# Source
+
+## One rule, one place
+
+A wire rule, a mapping or a default is written once, and every other site calls it. An error code maps to its category in one table; a poll bound or a clamp is one constant; every API request goes through `Http.send` and every storage request through `Http.storage`.
+
+## Generated code stays generated
+
+A model type, a wire shape or a plain operation method comes from `scripts/generate.mjs`. When the output is wrong, fix the generator or the hub's spec copy, never the file under `src/generated/`.
+
+## Code earns its place
+
+Every class, function and option has a reader and owns behaviour its caller couldn't write in a line. Inline a wrapper that only passes through and a helper that serves one call site.
+
+## Delete what nothing reads
+
+A constant, option, method or export that no caller reads is deleted, not kept for later.
+
+## Read what the server sent
+
+When the server sends a fact, the SDK reads that field instead of working it out again. A field the spec always sends is read as required and typed without `null`; only a field the spec declares nullable is nullable on the model.
+
+## Runs everywhere
+
+`src/` outside `src/node.ts` imports nothing from `node:` and uses only what Node 22, Bun, Deno and Workers all have: `fetch`, `crypto`, streams, `AbortSignal`.
+
+## Handle the states that can happen
+
+Checks, catches and fallbacks exist only for a state the server or the caller can produce: a missing optional field, a hostile retry hint, an expired presigned URL.
+
+## The public API is a contract
+
+Every export, method, option and property is used by callers outside this repo. Removing, renaming or narrowing one is a breaking change: it needs `feat!`.

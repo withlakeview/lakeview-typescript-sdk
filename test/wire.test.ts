@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fakeClient, json, videoResource } from './support/fake.ts';
+
+test('a resource is read into camelCase, with the keys of a map left as they are', async () => {
+  const { lakeview } = fakeClient([json({ data: videoResource('vid-1', { custom_fields: { partner_name: 'Acme' }, added_later: 1 }) })]);
+  const video = await lakeview.videos.get('vid-1');
+  assert.equal(video.id, 'vid-1');
+  assert.equal(video.createdAt, '2026-01-01T00:00:00Z');
+  assert.deepEqual(video.createdBy, { type: 'api_key', id: 7 });
+  assert.deepEqual(video.customFields, { partner_name: 'Acme' });
+  assert.equal((video as unknown as { addedLater: number }).addedLater, 1);
+  assert.equal(video.renditions, undefined);
+});
+
+test('an empty map sent as [] is read as {}', async () => {
+  const { lakeview } = fakeClient([json({ data: videoResource('vid-1', { custom_fields: [] }) })]);
+  assert.deepEqual((await lakeview.videos.get('vid-1')).customFields, {});
+});
+
+test('a relationship is filled from included, in the order the resource names it', async () => {
+  const rendition = (id: string, label: string) => ({ id, type: 'renditions', attributes: { kind: 'hls', resolution_label: label, bitrate: 1000, status: 'ready' } });
+  const data = {
+    ...videoResource('vid-1'),
+    relationships: {
+      renditions: { data: [{ id: 'r-2', type: 'renditions' }, { id: 'r-1', type: 'renditions' }] },
+      folder: { data: null },
+    },
+  };
+  const { lakeview, sent } = fakeClient([json({ data, included: [rendition('r-1', '720p'), rendition('r-2', '1080p')] })]);
+  const video = await lakeview.videos.get('vid-1', { include: ['renditions', 'folder'] });
+  assert.equal(sent[0]!.url.search, '?include=renditions%2Cfolder');
+  assert.deepEqual(video.renditions?.map((item) => [item.id, item.resolutionLabel]), [['r-2', '1080p'], ['r-1', '720p']]);
+  assert.equal(video.folder, null);
+});
+
+test('a nullable field the API left out reads as null, and an always-sent one throws', async () => {
+  const withoutDescription = videoResource('vid-1');
+  delete (withoutDescription.attributes as Record<string, unknown>).description;
+  const withoutTitle = videoResource('vid-1', { title: null });
+  const { lakeview } = fakeClient([json({ data: withoutDescription }), json({ data: withoutTitle }), json({})]);
+  assert.equal((await lakeview.videos.get('vid-1')).description, null);
+  await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'missing_field', field: 'title', status: 200 });
+  await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'missing_field', field: 'data' });
+});
+
+test('the meta of an answer is read beside the resource', async () => {
+  const data = { id: 'op-1', type: 'operations', attributes: { type: 'media.transcode', status: 'running', status_reason: null, progress: { percentage: 0, stages: [] }, result: null, error: null, poll_after_seconds: null } };
+  const { lakeview } = fakeClient([json({ data, meta: { poll_after_seconds: 4, partial: false } }, 202)]);
+  const operation = await lakeview.videos.reprocess('vid-1');
+  assert.deepEqual(operation.meta, { pollAfterSeconds: 4, partial: false });
+  assert.deepEqual(operation.progress.stages, {});
+});
