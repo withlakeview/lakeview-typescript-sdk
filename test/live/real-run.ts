@@ -44,7 +44,8 @@ if (!token) {
 if (!token) process.exit(1);
 const lakeview = new Lakeview({ baseUrl, token });
 // The API wants both ends of a date range, or neither.
-const today = new Date().toISOString().slice(0, 10);
+// Daily Rows only covers finished days, so the range ends yesterday.
+const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 
 const upload = await step(
   'uploads.start',
@@ -57,7 +58,7 @@ if (videoId) {
   await step('videos.update', () => lakeview.videos.update(videoId, { title: 'SDK real run', tags: ['sdk-real-run'] }), (video) => `title "${video.title}", tags ${video.tags.join(',')}`);
   await step('videos.list', () => lakeview.videos.list().toArray(), (videos) => `${videos.length} videos, ours listed: ${videos.some((video) => video.id === videoId)}`);
   await step('videos.page', () => lakeview.videos.page(1), (page) => `page ${page.page} of ${page.lastPage}, total ${page.total}`);
-  await step('stats.dailyRows', () => lakeview.stats.dailyRows({ from: today, to: today }).toArray(), (rows) => `${rows.length} rows`);
+  await step('stats.dailyRows', () => lakeview.stats.dailyRows({ from: yesterday, to: yesterday }).toArray(), (rows) => `${rows.length} rows`);
   // A Video cannot be reprocessed while its first processing is still running.
   await step(
     'processing to end',
