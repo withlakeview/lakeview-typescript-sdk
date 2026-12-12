@@ -5,6 +5,7 @@ import { InvalidArgumentError, MissingFieldError } from './errors.ts';
  * - `o`: an object with known keys. Each has flags (1: the API always sends it, 2: it may be null) and the shape of its value.
  *   `j` marks a JSON:API resource, whose keys sit under `attributes`.
  * - `l`: a list. `m`: a map whose keys are data and stay as they are. `r`: another shape, by name.
+ * - `i`: an id that is a whole number, in a request. The caller may pass it as the string a resource's `id` is.
  * A null shape is a value copied as it is.
  */
 export type Shape =
@@ -12,6 +13,7 @@ export type Shape =
   | { l: Shape }
   | { m: Shape | null }
   | { r: string }
+  | { i: 1 }
   | null;
 
 export interface OperationSpec {
@@ -57,7 +59,7 @@ export class Wire {
       if (!isObject(value) || shape.m === null) return value;
       return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, this.read(shape.m, item, status)]));
     }
-    if (!isObject(value)) return value;
+    if ('i' in shape || !isObject(value)) return value;
 
     const model: Record<string, unknown> = {};
     for (const [key, [flags, child]] of Object.entries(shape.o)) {
@@ -134,6 +136,8 @@ export class Wire {
       if (!isObject(value) || shape.m === null) return value;
       return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, this.write(shape.m, item)]));
     }
+    // The spec types the field as a number, so `"12"` from a Folder's `id` goes out as `12`.
+    if ('i' in shape) return typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
     if (!isObject(value)) return value;
 
     let wireKeys = this.#wireKeys.get(shape);
@@ -156,7 +160,7 @@ export class Wire {
  * they are. An id that is empty or made only of dots is refused: the URL parser
  * would drop it or walk up a folder, and the request would reach another endpoint.
  */
-export function pathSegment(value: string): string {
+export function pathSegment(value: string | number): string {
   const text = String(value);
   if (text === '' || text === '.' || text === '..') {
     throw new InvalidArgumentError(`"${text}" cannot be used as an id in a request path.`);

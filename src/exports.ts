@@ -32,7 +32,7 @@ function manifestOf(document: { objects: unknown }, status: number): ExportManif
  * writes them into a folder; write your own to store them elsewhere.
  */
 export interface ExportDestination {
-  /** Throws UnsafeExportKeyError for a key this destination cannot place safely. Called before anything is fetched for the key. */
+  /** Throws UnsafeExportKeyError for a key this destination cannot place safely. Called for every key of the manifest before the first object is fetched, and again for each key just before its own object is. */
   check?(key: string): void | Promise<void>;
   /**
    * Stores the object. When `body` fails part-way, the download was cut short:
@@ -54,7 +54,7 @@ export interface ExportOptions {
   onProgress?: (progress: ExportProgress) => boolean | void | Promise<boolean | void>;
   /** Stops the export: no further poll or object is started once it is aborted. */
   signal?: AbortSignal;
-  /** Sent as `X-Trace-Id` on every API request of the export. Without one the SDK makes a fresh ULID for it. */
+  /** Sent as `X-Trace-Id` on every API request of the export; it must be a ULID. Without one the SDK makes a fresh ULID for it. */
   traceId?: string;
 }
 
@@ -143,10 +143,15 @@ export class Exports extends ExportsOperations {
     const downloadedKeys: string[] = [];
     let bytesDownloaded = 0;
 
+    // The whole manifest is checked before the first download, so a manifest with one unsafe key writes nothing.
     for (const { key } of manifest.objects) {
       assertSafeExportKey(key);
       await destination.check?.(key);
+    }
 
+    for (const { key } of manifest.objects) {
+      // Checked again: on a long export the folder may have changed since the first check.
+      await destination.check?.(key);
       for (let refetches = 0; ; refetches++) {
         const url = urls.get(key);
         if (url === undefined) throw new ExportObjectMissingError(key);

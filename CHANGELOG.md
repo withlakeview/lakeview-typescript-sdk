@@ -2,7 +2,7 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
-## 0.1.0
+## [0.1.0] - 2026-12-12
 
 First release.
 

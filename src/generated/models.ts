@@ -267,7 +267,7 @@ export interface CreateFolderParams {
    * The Folder to create this one inside, which must be one of your Folders. Send null,
    * or leave it out, to create it at the top level of the library.
    */
-  parentId?: number | null;
+  parentId?: number | string | null;
 }
 
 /**
@@ -379,7 +379,7 @@ export interface CreateMeetingBridgeParams {
    * The id of the field schema the Live Stream's custom fields follow, from
    * `GET /v1/field-schemas`. Leave it out to use your Team's default schema.
    */
-  fieldSchemaId?: number;
+  fieldSchemaId?: number | string;
   /**
    * The Live Stream's custom field values, by field key. Each value must fit its field in
    * the schema: text for a text field, a number for a number field, true or false for a
@@ -490,7 +490,7 @@ export interface CreateVideoParams {
    * The id of the field schema the Video's custom fields follow, from
    * `GET /v1/field-schemas`. Leave it out to use your Team's default schema.
    */
-  fieldSchemaId?: number;
+  fieldSchemaId?: number | string;
   /**
    * The Video's custom field values, by field key. Each value must fit its field in the
    * schema: text for a text field, a number for a number field, true or false for a yes
@@ -825,7 +825,7 @@ export interface FinalizeUploadSessionParams {
    * The Folder to put the Video in, which must be one of your Folders. Send null, or leave
    * it out, to put the Video at the top level of your library.
    */
-  folderId?: number | null;
+  folderId?: number | string | null;
   /**
    * What your client already knows about the file: `duration_seconds`,
    * `resolution_width`, `resolution_height` and `probe_metadata`. Optional. It is saved on
@@ -1576,7 +1576,7 @@ export interface MoveFolderParams {
    * The Folder to move this one into, which must be one of your Folders. Send null to move
    * it to the top level of the library. The field is required, even when it is null.
    */
-  parentId: number | null;
+  parentId: number | string | null;
 }
 
 /**
@@ -1588,7 +1588,7 @@ export interface MoveVideoToFolderParams {
    * The Folder to file the Video in, which must be one of your Folders. Send null to move
    * it to the top level of the library. The field is required, even when it is null.
    */
-  folderId: number | null;
+  folderId: number | string | null;
 }
 
 export interface OperationCost {
@@ -1988,7 +1988,7 @@ export interface ReserveLiveStreamParams {
    * The id of the field schema the Live Stream's custom fields follow, from
    * `GET /v1/field-schemas`. Leave it out to use your Team's default schema.
    */
-  fieldSchemaId?: number;
+  fieldSchemaId?: number | string;
   /**
    * The Live Stream's custom field values, by field key. Each value must fit its field in
    * the schema: text for a text field, a number for a number field, true or false for a
@@ -2317,7 +2317,7 @@ export interface UpdateLiveStreamCustomFieldsParams {
    * The id of the field schema the Live Stream's custom fields follow, from
    * `GET /v1/field-schemas`. Leave it out to keep the schema the Live Stream is on.
    */
-  fieldSchemaId?: number;
+  fieldSchemaId?: number | string;
   /**
    * The Live Stream's custom field values, by field key. They replace all the current
    * values. Each value must fit its field in the schema; a value that does not fit
@@ -2449,7 +2449,7 @@ export interface VideoMetadataParams {
    * `GET /v1/field-schemas`. Leave it out, together with `custom_fields`, to keep the
    * schema and the values as they are.
    */
-  fieldSchemaId?: number;
+  fieldSchemaId?: number | string;
   /**
    * The Video's custom field values, by field key. They replace all the current values.
    * Each value must fit its field in the schema; a value that does not fit returns a

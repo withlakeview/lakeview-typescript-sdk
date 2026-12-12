@@ -11,9 +11,9 @@ export const DEFAULT_MAX_POLLS = 600;
 export interface WaitOptions {
   /** How many polls to make before giving up. Defaults to 600. */
   maxPolls?: number;
-  /** Stops the wait: no further poll is sent once it is aborted. */
+  /** Stops the wait: it ends at once, and no further poll is sent. */
   signal?: AbortSignal;
-  /** Sent as `X-Trace-Id` on every poll. Without one the SDK makes a fresh ULID for the wait. */
+  /** Sent as `X-Trace-Id` on every poll; it must be a ULID. Without one the SDK makes a fresh ULID for the wait. */
   traceId?: string;
 }
 
@@ -54,7 +54,7 @@ export async function pollUntilSucceeded<T>(
     // A wait after the final poll would only delay the timeout.
     if (attempt >= maxPolls) throw new OperationTimedOutError(id, state.status, maxPolls);
     // A wait that is not a number (a proxy's rewrite, say) counts as none: a poll loop must never run without a pause.
-    await http.waitAsAsked(waitSeconds(typeof state.pollAfterSeconds === 'number' ? state.pollAfterSeconds : DEFAULT_POLL_AFTER_SECONDS));
+    await http.waitAsAsked(waitSeconds(typeof state.pollAfterSeconds === 'number' ? state.pollAfterSeconds : DEFAULT_POLL_AFTER_SECONDS), options.signal);
   }
 }
 
@@ -107,7 +107,7 @@ export class OperationHandle {
 export class Operations extends OperationsOperations {
   /** A handle to follow the Operation with. Pass the Operation itself when you have it, and a finished one is not asked for again. */
   track(operation: string | TrackedOperation): OperationHandle {
-    const get = (operationId: string, options: RequestOptions) => this.opOperationsShow(operationId, undefined, options);
+    const get = (operationId: string, options: RequestOptions) => this.opOperationsShow(operationId, options);
     return typeof operation === 'string'
       ? new OperationHandle(this.http, get, operation)
       : new OperationHandle(this.http, get, operation.id, operation);

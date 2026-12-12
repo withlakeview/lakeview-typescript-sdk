@@ -245,7 +245,7 @@ export class FoldersOperations extends ResourceBase {
    * Returns the Folder's share links that are still active, newest first. Revoked and expired
    * links are left out. A listed link has no `url`: it is shown only once, when created.
    */
-  shareLinks(folderId: string, options?: RequestOptions): List<M.FolderShareLink> {
+  shareLinks(folderId: number | string, options?: RequestOptions): List<M.FolderShareLink> {
     return this.sendList(OPS.foldersShareLinksIndex, [folderId], undefined, options);
   }
 
@@ -257,7 +257,7 @@ export class FoldersOperations extends ResourceBase {
    * from that moment. `expiry` is one of `1h`, `24h`, `7d`, `30d` or `none`. The response is
    * the only time the link's `url` is shown, because the server keeps only a hash of it.
    */
-  createShareLink(folderId: string, params: M.CreateFolderShareLinkParams, options?: RequestOptions): Promise<M.CreatedFolderShareLink> {
+  createShareLink(folderId: number | string, params: M.CreateFolderShareLinkParams, options?: RequestOptions): Promise<M.CreatedFolderShareLink> {
     return this.sendOne(OPS.foldersShareLinksStore, [folderId], params, options);
   }
 
@@ -292,7 +292,7 @@ export class FoldersOperations extends ResourceBase {
    * lowercase words joined by hyphens. If a Folder with that name already exists in the
    * same place, it is returned with 200 instead of a new one with 201.
    */
-  create(params: FoldersCreateParams, options?: RequestOptions): Promise<M.Folder> {
+  create(params: M.CreateFolderParams, options?: RequestOptions): Promise<M.Folder> {
     return this.sendOne(OPS.foldersStore, [], params, options);
   }
 
@@ -307,7 +307,7 @@ export class FoldersOperations extends ResourceBase {
    * Folder's id. `include` accepts only `parent`, `subfolders` and `videos`; a nested include
    * such as `subfolders.videos` returns 422.
    */
-  get(folderId: string, params?: FoldersGetParams, options?: RequestOptions): Promise<M.Folder & { meta: {
+  get(folderId: number | string, params?: FoldersGetParams, options?: RequestOptions): Promise<M.Folder & { meta: {
       subfoldersCount: number;
       videosCount: number;
     } }> {
@@ -320,7 +320,7 @@ export class FoldersOperations extends ResourceBase {
    * The new name is normalized the same way as on create. A name another Folder in the same
    * place already has returns 422.
    */
-  update(folderId: string, params: FoldersUpdateParams, options?: RequestOptions): Promise<M.Folder> {
+  update(folderId: number | string, params: M.RenameFolderParams, options?: RequestOptions): Promise<M.Folder> {
     return this.sendOne(OPS.foldersUpdate, [folderId], params, options);
   }
 
@@ -331,7 +331,7 @@ export class FoldersOperations extends ResourceBase {
    * deleted. A moved Folder whose name is already used there gets a number added, such as
    * `drafts-2`. Returns no content.
    */
-  delete(folderId: string, options?: RequestOptions): Promise<void> {
+  delete(folderId: number | string, options?: RequestOptions): Promise<void> {
     return this.sendNone(OPS.foldersDestroy, [folderId], undefined, options);
   }
 
@@ -342,7 +342,7 @@ export class FoldersOperations extends ResourceBase {
    * top level when `parent_id` is null. Moving a Folder inside itself or one of its own
    * Folders, or next to a Folder with the same name, returns 422.
    */
-  move(folderId: string, params: FoldersMoveParams, options?: RequestOptions): Promise<M.Folder> {
+  move(folderId: number | string, params: M.MoveFolderParams, options?: RequestOptions): Promise<M.Folder> {
     return this.sendOne(OPS.foldersParentUpdate, [folderId], params, options);
   }
 }
@@ -586,8 +586,8 @@ export class OperationsOperations extends ResourceBase {
    * Returns the Operation's status, progress, result or error, and how long to wait before
    * polling again. Once it has finished, it also returns what the work cost.
    */
-  protected opOperationsShow(operationId: string, params?: OperationsWaitParams, options?: RequestOptions): Promise<M.Operation & { meta: M.OperationMeta }> {
-    return this.sendOne(OPS.operationsShow, [operationId], params, options);
+  protected opOperationsShow(operationId: string, options?: RequestOptions): Promise<M.Operation & { meta: M.OperationMeta }> {
+    return this.sendOne(OPS.operationsShow, [operationId], undefined, options);
   }
 
   /**
@@ -597,8 +597,8 @@ export class OperationsOperations extends ResourceBase {
    * Operation, so you can keep polling until it shows `cancelled`. If the workers can't be
    * reached, this returns a server error you can retry, so a failed cancel is never silent.
    */
-  cancel(operationId: string, params?: OperationsCancelParams, options?: RequestOptions): Promise<M.Operation & { meta: M.OperationMeta }> {
-    return this.sendOne(OPS.operationsCancel, [operationId], params, options);
+  cancel(operationId: string, options?: RequestOptions): Promise<M.Operation & { meta: M.OperationMeta }> {
+    return this.sendOne(OPS.operationsCancel, [operationId], undefined, options);
   }
 }
 
@@ -977,7 +977,7 @@ export class UploadsOperations extends ResourceBase {
    * Video and starts processing it. Returns the Video. Poll the Video, or its Operation, to
    * see how processing ends.
    */
-  protected opUploadsFinalize(uploadSessionId: string, params: UploadsStartParams, options?: RequestOptions): Promise<M.Video> {
+  protected opUploadsFinalize(uploadSessionId: string, params: M.FinalizeUploadSessionParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.uploadsFinalize, [uploadSessionId], params, options);
   }
 
@@ -1089,7 +1089,7 @@ export class VideosOperations extends ResourceBase {
    * spending limit with the transcription provider is reached, you get a 503
    * `provider_budget_exhausted` with a Retry-After delay, and nothing changes.
    */
-  retranscribe(videoId: string, params?: VideosRetranscribeParams, options?: RequestOptions): Promise<M.Video> {
+  retranscribe(videoId: string, params?: M.RetranscribeParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.videosRetranscribe, [videoId], params, options);
   }
 
@@ -1143,8 +1143,8 @@ export class VideosOperations extends ResourceBase {
    * `provider_budget_exhausted` with a Retry-After delay (the time until midnight UTC when the daily ceiling is what was reached), and nothing starts. While AI is
    * switched off for everyone, the request is accepted and the run ends without a transcript.
    */
-  transcribeAnyway(videoId: string, params?: VideosTranscribeAnywayParams, options?: RequestOptions): Promise<M.Video> {
-    return this.sendOne(OPS.videosTranscribeAnyway, [videoId], params, options);
+  transcribeAnyway(videoId: string, options?: RequestOptions): Promise<M.Video> {
+    return this.sendOne(OPS.videosTranscribeAnyway, [videoId], undefined, options);
   }
 
   /**
@@ -1218,7 +1218,7 @@ export class VideosOperations extends ResourceBase {
    *
    * Creates a Video from the metadata you send and returns it.
    */
-  create(params: VideosCreateParams, options?: RequestOptions): Promise<M.Video> {
+  create(params: M.CreateVideoParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.videosStore, [], params, options);
   }
 
@@ -1247,7 +1247,7 @@ export class VideosOperations extends ResourceBase {
    * Replaces the metadata in full. The `tags` you send replace all the current tags, so
    * `tags` is required on every request. Send an empty array to remove every tag.
    */
-  update(videoId: string, params: VideosUpdateParams, options?: RequestOptions): Promise<M.Video> {
+  update(videoId: string, params: M.VideoMetadataParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.videosUpdate, [videoId], params, options);
   }
 
@@ -1277,8 +1277,8 @@ export class VideosOperations extends ResourceBase {
    * The Video can't be played until you reprocess it. Only a Ready Video that didn't come from
    * a live stream can be archived. Archiving costs nothing. Returns the updated Video.
    */
-  archive(videoId: string, params?: VideosArchiveParams, options?: RequestOptions): Promise<M.Video> {
-    return this.sendOne(OPS.videosArchive, [videoId], params, options);
+  archive(videoId: string, options?: RequestOptions): Promise<M.Video> {
+    return this.sendOne(OPS.videosArchive, [videoId], undefined, options);
   }
 
   /**
@@ -1287,7 +1287,7 @@ export class VideosOperations extends ResourceBase {
    * Files the Video in one of your Folders, or takes it back to the top level when
    * `folder_id` is null. A Video is in at most one Folder. Returns the updated Video.
    */
-  moveToFolder(videoId: string, params: VideosMoveToFolderParams, options?: RequestOptions): Promise<M.Video> {
+  moveToFolder(videoId: string, params: M.MoveVideoToFolderParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.videosFolderUpdate, [videoId], params, options);
   }
 
@@ -1300,8 +1300,8 @@ export class VideosOperations extends ResourceBase {
    * the cost estimate in `meta.cost` without starting anything. A call your quota or budget
    * refuses returns the same estimate.
    */
-  reprocess(videoId: string, params?: VideosReprocessParams, options?: RequestOptions): Promise<M.Operation & { meta: M.OperationMeta }> {
-    return this.sendOne(OPS.videosReprocess, [videoId], params, options);
+  reprocess(videoId: string, options?: RequestOptions): Promise<M.Operation & { meta: M.OperationMeta }> {
+    return this.sendOne(OPS.videosReprocess, [videoId], undefined, options);
   }
 
   /**
@@ -1311,8 +1311,8 @@ export class VideosOperations extends ResourceBase {
    * for those steps. It supports a dry run and returns the cost estimate the same way as
    * reprocess.
    */
-  retryFailed(videoId: string, params?: VideosRetryFailedParams, options?: RequestOptions): Promise<M.Operation & { meta: M.OperationMeta }> {
-    return this.sendOne(OPS.videosRetryFailed, [videoId], params, options);
+  retryFailed(videoId: string, options?: RequestOptions): Promise<M.Operation & { meta: M.OperationMeta }> {
+    return this.sendOne(OPS.videosRetryFailed, [videoId], undefined, options);
   }
 
   /**
@@ -1324,7 +1324,7 @@ export class VideosOperations extends ResourceBase {
    * returns the same Operation and doesn't process the file twice. When the file doesn't fit
    * your storage quota, you get `storage_quota_exceeded` (402) with the cost estimate in `meta.cost`.
    */
-  replaceSource(videoId: string, params: VideosReplaceSourceParams, options?: RequestOptions): Promise<M.Operation & { meta: M.ReplaceSourceOperationMeta }> {
+  replaceSource(videoId: string, params: M.ReplaceVideoSourceParams, options?: RequestOptions): Promise<M.Operation & { meta: M.ReplaceSourceOperationMeta }> {
     return this.sendOne(OPS.videosReplaceSource, [videoId], params, options);
   }
 
@@ -1461,26 +1461,9 @@ export type ExportsManifestForVideoParams = {
 
 export type FoldersListParams = {
   parentId?: number | string | null;
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type FoldersCreateParams = M.CreateFolderParams & {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
 };
 
 export type FoldersGetParams = {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type FoldersUpdateParams = M.RenameFolderParams & {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type FoldersMoveParams = M.MoveFolderParams & {
   /** Relationships to return with the resource, by name. */
   include?: string[];
 };
@@ -1496,21 +1479,11 @@ export type LiveStreamsPlaybackParams = {
   hlsCopy?: boolean;
 };
 
-export type OperationsWaitParams = {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type OperationsCancelParams = {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
 export type SearchQueryParams = {
   q: string;
   videoId?: string;
   videoIds?: string[];
-  folderId?: number;
+  folderId?: number | string;
   language?: string;
   dateFrom?: string;
   dateTo?: string;
@@ -1564,21 +1537,6 @@ export type TeamRemoveEmbedOriginParams = {
 
 export type UploadsCheckDuplicateParams = {
   contentHash: string;
-};
-
-export type UploadsStartParams = M.FinalizeUploadSessionParams & {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type VideosRetranscribeParams = M.RetranscribeParams & {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type VideosTranscribeAnywayParams = {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
 };
 
 export type VideosExportTranscriptParams = {
@@ -1637,21 +1595,9 @@ export type VideosListParams = {
   origin?: string[];
   /** Put a custom field key in place of `<key>`. Lists only the Videos whose field equals the value, or has it among its values for a field that takes several. Send it for several keys, or as `filter[custom_fields.<key>][]` more than once for one key, and a Video must match them all. */
   customFields?: Record<string, string | number | boolean | string[]>;
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type VideosCreateParams = M.CreateVideoParams & {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
 };
 
 export type VideosGetParams = {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type VideosUpdateParams = M.VideoMetadataParams & {
   /** Relationships to return with the resource, by name. */
   include?: string[];
 };
@@ -1663,29 +1609,4 @@ export type VideosPlaybackParams = {
    * the token then carries no ref.
    */
   viewerRef?: string;
-};
-
-export type VideosArchiveParams = {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type VideosMoveToFolderParams = M.MoveVideoToFolderParams & {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type VideosReprocessParams = {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type VideosRetryFailedParams = {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
-};
-
-export type VideosReplaceSourceParams = M.ReplaceVideoSourceParams & {
-  /** Relationships to return with the resource, by name. */
-  include?: string[];
 };

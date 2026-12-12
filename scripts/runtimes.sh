@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
-# Runs the conformance cases on the runtimes beside Node that the SDK promises
-# to work on: Bun, Deno and the Workers runtime (through wrangler). A runtime
-# that is not installed fails the run, unless RUNTIMES_OPTIONAL=1 is set.
+# Runs the tests on Node 22, the oldest Node the SDK promises to work on, and
+# the conformance cases on the other runtimes it promises: Bun, Deno and the
+# Workers runtime (through wrangler). A runtime that is not installed fails the
+# run, unless RUNTIMES_OPTIONAL=1 is set.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,6 +16,17 @@ missing() {
     failed=1
   fi
 }
+
+# The machine's own Node is usually newer than 22. npx then fetches Node 22 into
+# npm's cache, once, and changes nothing else on the machine.
+node22=(node)
+[ "$(node -p 'process.versions.node.split(".")[0]')" = 22 ] || node22=(npx -y node@22)
+if version="$("${node22[@]}" --version 2>/dev/null)"; then
+  echo "runtimes: node $version"
+  "${node22[@]}" --test --test-reporter=dot 'test/**/*.test.ts' || failed=1
+else
+  missing "node 22"
+fi
 
 if command -v bun >/dev/null; then
   echo "runtimes: bun $(bun --version)"

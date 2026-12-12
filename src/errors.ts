@@ -88,9 +88,21 @@ function costFrom(body: unknown): OperationCost | null {
   };
 }
 
+/** One entry of an error answer. A failed validation sends one for each field that was refused. */
+export interface ApiErrorEntry {
+  code: string | null;
+  title: string | null;
+  detail: string | null;
+  /** The body field the entry is about, as a JSON pointer such as `/title`. */
+  pointer: string | null;
+  /** The query parameter or header the entry is about. */
+  parameter: string | null;
+}
+
 /**
  * An error answer from the API. `kind` is the server's error code when the SDK
  * knows it and `unknown` otherwise; `code` is always what the server sent.
+ * `code`, `title` and `detail` are those of the first entry; `errors` has them all.
  */
 export class ApiError extends LakeviewError {
   declare readonly kind: ApiErrorKind;
@@ -108,6 +120,8 @@ export class ApiError extends LakeviewError {
   readonly docsUrl: string | null;
   /** The cost estimate the server sends with a quota or budget refusal. */
   readonly cost: OperationCost | null;
+  /** Every entry the server sent, in its order. Read it to show which fields a `validation_failed` refused. */
+  readonly errors: ApiErrorEntry[];
 
   /** Names this request in Lakeview's logs. Quote it when you write to support. */
   readonly traceId: string;
@@ -135,6 +149,16 @@ export class ApiError extends LakeviewError {
     this.retryAfterSeconds = seconds === null ? null : waitSeconds(seconds);
     this.docsUrl = isObject(first.links) ? stringOrNull(first.links.about) : null;
     this.cost = costFrom(body);
+    this.errors = (Array.isArray(errors) ? errors : []).filter(isObject).map((entry) => {
+      const source = isObject(entry.source) ? entry.source : {};
+      return {
+        code: stringOrNull(entry.code),
+        title: stringOrNull(entry.title),
+        detail: stringOrNull(entry.detail),
+        pointer: stringOrNull(source.pointer),
+        parameter: stringOrNull(source.parameter),
+      };
+    });
   }
 }
 
@@ -243,7 +267,7 @@ export class StorageError extends LakeviewError {
   }
 }
 
-/** An export manifest has a key that would write outside the destination. Nothing was fetched for it. */
+/** An export manifest has a key that would write outside the destination. No object of that manifest was downloaded. */
 export class UnsafeExportKeyError extends LakeviewError {
   declare readonly kind: 'unsafe_export_key';
 
@@ -274,7 +298,7 @@ export class ExportObjectMissingError extends LakeviewError {
   }
 }
 
-/** The caller's input cannot work: a missing or empty file, a file ending with no known content type, an empty id. */
+/** The caller's input cannot work: a missing or empty file, an empty id, a trace id that is not a ULID, a token that cannot be a header. */
 export class InvalidArgumentError extends LakeviewError {
   declare readonly kind: 'invalid_argument';
 

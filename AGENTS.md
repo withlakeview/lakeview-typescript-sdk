@@ -5,14 +5,15 @@ TypeScript SDK for Lakeview's `/api/v1`. It has no runtime dependencies: built-i
 ## Layout
 
 - `openapi/v1.json`, `names.json`, `conformance/`: copies from the SDKs' shared hub. Never edit them here. A case or a name that looks wrong is reported to the hub; the copy is refreshed from the hub with its `sync.sh`.
-- `scripts/generate.mjs` writes `src/generated/` (model types, wire shapes, one method per operation) from the spec and `names.json`. Never edit `src/generated/` by hand; change the generator and run `npm run generate`.
+- `scripts/generate.mjs` writes `src/generated/` (model types, wire shapes, one method per operation) from the spec and `names.json`, and the version the SDK names itself with from `package.json`. Never edit `src/generated/` by hand; change the generator and run `npm run generate`.
 - Hand-written: `src/http.ts` (retries, idempotency keys, trace ids, storage requests), `src/base.ts` (reading answers, paging), `src/errors.ts`, `src/operations.ts` (waiting), `src/uploads.ts`, `src/exports.ts`, `src/webhooks.ts`, `src/resources.ts` (the methods `names.json` lists under `also`).
-- `test/support/conformance.ts` is the runner for the hub's cases. `test/conformance.test.ts` runs them on Node; `scripts/runtimes.sh` runs them on Bun, Deno and the Workers runtime.
+- `test/support/conformance.ts` is the runner for the hub's cases. `test/conformance.test.ts` runs them on Node; `scripts/runtimes.sh` runs every test on Node 22, the oldest Node supported, and the cases on Bun, Deno and the Workers runtime.
 
 ## Checks
 
 - `npm run q` runs everything that needs only Node: `generate --check`, `tsc`, the tests (conformance cases and README snippets included), the comment check, and `scripts/check-package.sh` (pack, npm's dry run, install into a scratch project).
 - `npm install` installs the lefthook hooks: a conventional subject on commit, and before a push `scripts/q.sh`, then `scripts/runtimes.sh`, then `scripts/signoff-after-push.sh`, which posts the signoff/tests and signoff/lint statuses once the pushed commit lands. No GitHub Actions run.
+- `scripts/release.sh -n` is the release's dry run. A release needs a dated heading in `CHANGELOG.md`: `## [0.1.0] - 2026-12-12`.
 
 ## Rules
 

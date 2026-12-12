@@ -16,6 +16,7 @@ export {
   UnexpectedOperationStatusError,
   UnsafeExportKeyError,
   type ApiErrorCode,
+  type ApiErrorEntry,
   type ApiErrorKind,
 } from './errors.ts';
 export { OperationHandle, type TrackedOperation, type WaitOptions } from './operations.ts';

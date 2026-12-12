@@ -1,5 +1,5 @@
 import { requiredNumber } from './base.ts';
-import type { Asset, Folder, OperationCost, Video } from './generated/models.ts';
+import type { Asset, Folder, OperationCost, RequestCaptionTranslationParams, RetranscribeParams, Video } from './generated/models.ts';
 import { OPS } from './generated/ops.ts';
 import {
   AssetsOperations,
@@ -7,7 +7,6 @@ import {
   ScreeningsOperations,
   VideosOperations,
   type VideosListParams,
-  type VideosRetranscribeParams,
 } from './generated/resources.ts';
 import type { RequestOptions } from './http.ts';
 import type { List } from './list.ts';
@@ -49,13 +48,28 @@ export class Videos extends VideosOperations {
   }
 
   /** What `retranscribe()` with the same arguments would cost. Nothing is changed. */
-  async previewRetranscribe(videoId: string, params?: VideosRetranscribeParams, options?: RequestOptions): Promise<OperationCost> {
+  async previewRetranscribe(videoId: string, params?: RetranscribeParams, options?: RequestOptions): Promise<OperationCost> {
     return costOf(await this.send(OPS.videosRetranscribe, [videoId], params ?? {}, options, DRY_RUN));
   }
 
   /** What `transcribeAnyway()` would cost. Nothing is changed. */
   async previewTranscribeAnyway(videoId: string, options?: RequestOptions): Promise<OperationCost> {
     return costOf(await this.send(OPS.videosTranscribeAnyway, [videoId], undefined, options, DRY_RUN));
+  }
+
+  /** What `requestCaptionTranslations()` with the same arguments would cost. Nothing is changed. */
+  async previewRequestCaptionTranslations(videoId: string, params: RequestCaptionTranslationParams, options?: RequestOptions): Promise<OperationCost> {
+    return costOf(await this.send(OPS.videosCaptionTranslationsStore, [videoId], params, options, DRY_RUN));
+  }
+
+  /** What `reprocess()` would cost. Nothing is changed. */
+  async previewReprocess(videoId: string, options?: RequestOptions): Promise<OperationCost> {
+    return costOf(await this.send(OPS.videosReprocess, [videoId], undefined, options, DRY_RUN));
+  }
+
+  /** What `retryFailed()` would cost. Nothing is changed. */
+  async previewRetryFailed(videoId: string, options?: RequestOptions): Promise<OperationCost> {
+    return costOf(await this.send(OPS.videosRetryFailed, [videoId], undefined, options, DRY_RUN));
   }
 }
 

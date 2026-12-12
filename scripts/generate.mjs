@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes src/generated/ from openapi/v1.json and names.json: the model types,
 // the wire shapes the SDK reads and writes them through, and one method per
-// API operation.
+// API operation. The SDK's version comes from package.json.
 //
 //   node scripts/generate.mjs           write the files
 //   node scripts/generate.mjs --check   exit 1 when a file differs from what would be written
@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const spec = JSON.parse(readFileSync(join(root, 'openapi/v1.json'), 'utf8'));
 const names = JSON.parse(readFileSync(join(root, 'names.json'), 'utf8'));
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 // Operations whose public method is written by hand in src/resources.ts: they
 // upload, download, poll or send a file. Each still gets a typed method here,
@@ -34,6 +35,11 @@ const HAND_WRITTEN = new Set([
 // The spec types these query parameters as one string. The API reads each as a
 // comma-separated list, so the SDK takes an array.
 const COMMA_LISTS = new Set(['filter[tags]', 'filter[origin]', 'filter[custom_fields_missing]', 'tiers']);
+
+// The spec describes `include` only in its introduction, so the calls that take
+// it are named here. Many more answers can carry `included`; these are the two
+// every Lakeview SDK offers it on.
+const TAKES_INCLUDE = new Set(['v1.videos.show', 'v1.folders.show']);
 
 // Meta keys of a list answer that only describe paging. A list hides them.
 const PAGE_META = ['last_page', 'next_cursor'];
@@ -85,6 +91,13 @@ function mergedObject(schema) {
   return { type: 'object', properties, required };
 }
 
+// A Folder or a field schema has a whole number as its id. The API writes it as
+// a number in an attribute such as `folder_id`, and as a string where it is the
+// resource's own `id`. A request takes either, so an id read from one answer
+// can be passed to the next call as it is.
+const isNumericId = (wire, schema) => /(^|_)id$/.test(wire) && typesOf(schema).includes('integer');
+const numericIdType = (schema) => `number | string${isNullable(schema) ? ' | null' : ''}`;
+
 const literal = (value) => (value === null ? 'null' : JSON.stringify(value));
 const doc = (text, indent) => {
   if (!text) return '';
@@ -94,13 +107,14 @@ const doc = (text, indent) => {
 };
 const propertyKey = (name) => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name));
 
-function objectType(schema, indent, extra = '') {
+function objectType(schema, indent, extra = '', request = false) {
   const required = new Set(schema.required ?? []);
   const inner = `${indent}  `;
   let out = '{\n' + extra;
   for (const [wire, property] of Object.entries(schema.properties ?? {})) {
     out += doc(property.description, inner);
-    out += `${inner}${propertyKey(camel(wire))}${required.has(wire) ? '' : '?'}: ${tsType(property, inner)};\n`;
+    const type = request && isNumericId(wire, property) ? numericIdType(property) : tsType(property, inner);
+    out += `${inner}${propertyKey(camel(wire))}${required.has(wire) ? '' : '?'}: ${type};\n`;
   }
   return `${out}${indent}}`;
 }
@@ -144,12 +158,12 @@ function tsType(schema, indent = '') {
 // an object has, which of them the API always sends, and where maps with
 // caller-chosen keys sit, so those keys are left as they are.
 
-function fieldsOf(schema) {
+function fieldsOf(schema, request = false) {
   const required = new Set(schema.required ?? []);
   const fields = {};
   for (const [wire, property] of Object.entries(schema.properties ?? {})) {
     const flags = (required.has(wire) ? 1 : 0) | (isNullable(property) ? 2 : 0);
-    fields[wire] = [flags, shapeOf(property)];
+    fields[wire] = [flags, request && isNumericId(wire, property) ? { i: 1 } : shapeOf(property)];
   }
   return fields;
 }
@@ -232,8 +246,9 @@ for (const [name, schema] of Object.entries(schemas)) {
     models += `export interface ${model} ${resourceType(schema)}\n`;
     shapes[model] = resourceShape(schema);
   } else if (schema.type === 'object' && schema.properties) {
-    models += `export interface ${model} ${objectType(schema, '')}\n`;
-    shapes[model] = { o: fieldsOf(schema) };
+    const request = model.endsWith('Params');
+    models += `export interface ${model} ${objectType(schema, '', '', request)}\n`;
+    shapes[model] = { o: fieldsOf(schema, request) };
   } else {
     models += `export type ${model} = ${tsType(schema)};\n`;
     if (schema.type === 'object') shapes[model] = shapeOf(schema);
@@ -245,7 +260,7 @@ for (const [name, schema] of Object.entries(schemas)) {
 const byOperation = Object.fromEntries(names.map((row) => [row.operation_id, row]));
 const operations = [];
 
-function queryOf(operation, hasIncluded) {
+function queryOf(operation) {
   const entries = [];
   for (const parameter of operation.parameters ?? []) {
     if (parameter.in !== 'query' || parameter.name === 'page' || parameter.name === 'cursor') continue;
@@ -268,10 +283,12 @@ function queryOf(operation, hasIncluded) {
       type = 'boolean';
     } else if (schema.pattern?.startsWith('^(null|')) {
       type = 'number | string | null';
+    } else if (isNumericId(wire, schema)) {
+      type = 'number | string';
     }
     entries.push({ key, wire, kind, type, required: Boolean(parameter.required), description: parameter.description });
   }
-  if (hasIncluded) {
+  if (TAKES_INCLUDE.has(operation.operationId)) {
     entries.push({ key: 'include', wire: 'include', kind: 'csv', type: 'string[]', required: false, description: 'Relationships to return with the resource, by name.' });
   }
   return entries;
@@ -334,7 +351,7 @@ for (const [path, item] of Object.entries(spec.paths)) {
     }
 
     const pathParams = [...path.matchAll(/\{(\w+)\}/g)].map((match) => (match[1].endsWith('Id') ? match[1] : `${match[1]}Id`));
-    const query = queryOf(operation, Boolean(schema?.properties?.included));
+    const query = queryOf(operation);
     operations.push({ id, method: method.toUpperCase(), path, row, result, body, pathParams, query, summary: operation.summary, description: operation.description });
   }
 }
@@ -374,6 +391,15 @@ for (const operation of operations) {
 }
 ops += '} satisfies Record<string, OperationSpec>;\n';
 
+// Path parameters that name a resource whose id is a whole number, as the SDK spells them: `folderId`.
+const numericPathIds = new Set();
+for (const schema of Object.values(schemas)) {
+  if (!isResource(schema)) continue;
+  for (const [wire, property] of Object.entries(schema.properties.attributes?.properties ?? {})) {
+    if (isNumericId(wire, property)) numericPathIds.add(camel(wire));
+  }
+}
+
 const resourceNames = [...new Set(names.map((row) => row.resource))].sort();
 let resources = `${header}import { ResourceBase } from '../base.ts';\nimport type { RequestOptions } from '../http.ts';\nimport type { List } from '../list.ts';\nimport type * as M from './models.ts';\nimport { OPS } from './ops.ts';\n`;
 let paramTypes = '';
@@ -387,8 +413,10 @@ for (const resource of resourceNames) {
     if (seen.has(name)) throw new Error(`${resource}.${name} is named twice; add its operations to HAND_WRITTEN`);
     seen.add(name);
 
-    const args = operation.pathParams.map((param) => `${param}: string`);
+    const args = operation.pathParams.map((param) => `${param}: ${numericPathIds.has(param) ? 'number | string' : 'string'}`);
     const hasQuery = operation.query.length > 0;
+    // The SDK sends `params` either as the query or as the body, never split between the two.
+    if (hasQuery && operation.body) throw new Error(`${operation.id} takes query parameters and a body`);
     let paramsType = null;
     if (hasQuery) {
       paramsType = `${pascal(resource)}${pascal(operation.row.method)}Params`;
@@ -396,8 +424,7 @@ for (const resource of resourceNames) {
       const fields = operation.query
         .map((entry) => `${doc(entry.description, '  ')}  ${entry.key}${entry.required ? '' : '?'}: ${entry.type};\n`)
         .join('');
-      const base = operation.body && !operation.body.multipart ? `${operation.body.type} & ` : '';
-      paramTypes += `\nexport type ${paramsType} = ${base}{\n${fields}};\n`;
+      paramTypes += `\nexport type ${paramsType} = {\n${fields}};\n`;
     } else if (operation.body) {
       paramsType = operation.body.type;
     }
@@ -423,6 +450,7 @@ const files = {
   'src/generated/models.ts': models,
   'src/generated/ops.ts': ops,
   'src/generated/resources.ts': resources,
+  'src/generated/version.ts': `// Generated by scripts/generate.mjs from package.json. Do not edit.\n\nexport const VERSION = ${JSON.stringify(version)};\n`,
 };
 
 const check = process.argv.includes('--check');
@@ -431,7 +459,7 @@ for (const [file, content] of Object.entries(files)) {
   const target = join(root, file);
   if (check) {
     if (!existsSync(target) || readFileSync(target, 'utf8') !== content) {
-      console.error(`generate: ${file} is not what the spec and names.json produce; run node scripts/generate.mjs`);
+      console.error(`generate: ${file} is not what the spec, names.json and package.json produce; run node scripts/generate.mjs`);
       stale = true;
     }
   } else {

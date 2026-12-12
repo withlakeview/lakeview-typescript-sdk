@@ -44,7 +44,7 @@ export interface UploadOptions {
   folderId?: number | string;
   /** Stops the upload: no further part is started once it is aborted. */
   signal?: AbortSignal;
-  /** Sent as `X-Trace-Id` on every API request of the upload. Without one the SDK makes a fresh ULID for it. */
+  /** Sent as `X-Trace-Id` on every API request of the upload; it must be a ULID. Without one the SDK makes a fresh ULID for it. */
   traceId?: string;
 }
 
@@ -183,7 +183,7 @@ export class Uploads extends UploadsOperations {
       {
         parts,
         sourceMetadata: { durationSeconds: null, resolutionWidth: null, resolutionHeight: null, ...options.sourceMetadata },
-        ...(options.folderId == null ? {} : { folderId: options.folderId as number }),
+        ...(options.folderId == null ? {} : { folderId: options.folderId }),
       },
       call,
     );

@@ -3,7 +3,7 @@
 //
 //   LAKEVIEW_BASE_URL=https://lakeview.test/api/v1 node test/live/real-run.ts <video file>
 //
-// Without LAKEVIEW_TOKEN it asks the API for a test account and uses its key.
+// Without LAKEVIEW_API_TOKEN it asks the API for a test account and uses its key.
 // The key is never printed. Not part of `npm test`: it needs a server.
 import { ApiError, Lakeview, LakeviewError } from '../../src/index.ts';
 import { openFile } from '../../src/node.ts';
@@ -36,7 +36,7 @@ async function step<T>(name: string, run: () => Promise<T>, show: (value: T) => 
   }
 }
 
-let token = process.env.LAKEVIEW_TOKEN;
+let token = process.env.LAKEVIEW_API_TOKEN;
 if (!token) {
   const account = await step('testAccounts.create', () => new Lakeview({ baseUrl }).testAccounts.create(), (created) => `test account ${created.id}, expires ${created.expiresAt}`);
   token = account?.token;

@@ -83,6 +83,19 @@ test('a key that leaves the destination through a symbolic link is refused befor
   assert.deepEqual(await readdir(join(folder, 'elsewhere')), []);
 });
 
+test('one unsafe key anywhere in the manifest stops the export before its first download', async () => {
+  const { lakeview, sent } = fakeClient([manifest([{ key: 'source.mp4', url: SIGNED }, { key: '../escape.txt', url: SIGNED }])]);
+  await assert.rejects(lakeview.exports.video('vid-1', directory(join(folder, 'out'))), UnsafeExportKeyError);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(await readdir(join(folder, 'out')), []);
+});
+
+test('a backslash in a key is part of the file name on Unix', { skip: process.platform === 'win32' }, async () => {
+  const { lakeview } = fakeClient([manifest([{ key: 'captions/en\\forced.vtt', url: SIGNED }]), new Response('WEBVTT')]);
+  await lakeview.exports.video('vid-1', directory(join(folder, 'out')));
+  assert.deepEqual(await readdir(join(folder, 'out/captions')), ['en\\forced.vtt']);
+});
+
 test('a download replaces a symbolic link at its path, and does not write through it', async () => {
   await mkdir(join(folder, 'out'));
   await writeFile(join(folder, 'outside.txt'), 'untouched');
@@ -131,6 +144,16 @@ test('a file that is not audio is refused as an audio track, and a web File uplo
   assert.equal(await (sent[1]!.body as Blob).text(), 'abc');
 });
 
+test('an upload files its Video in the Folder whose id came from an answer', async () => {
+  const { lakeview, sent } = fakeClient([
+    json({ data: session('u-1', 'video', 3), meta: { part_size: 4, total_parts: 1, presigned_urls: [{ part_number: 1, url: SIGNED }], completed_parts: [] } }, 201),
+    new Response(null, { headers: { ETag: '"e1"' } }),
+    json({ data: videoResource('vid-1', { folder_id: 12 }) }, 201),
+  ]);
+  await lakeview.uploads.start(new File(['abc'], 'clip.mp4'), { folderId: '12' });
+  assert.equal(JSON.parse(sent[2]!.body as string).folder_id, 12);
+});
+
 test('an upload names its session before the first part, and a file that cannot be read is not blamed on storage', async () => {
   const { lakeview, sent, slept } = fakeClient([
     json({ data: session('u-7', 'video', 3), meta: { part_size: 4, total_parts: 1, presigned_urls: [{ part_number: 1, url: SIGNED }], completed_parts: [] } }, 201),
@@ -169,7 +192,8 @@ test('a download fails after 60 seconds without a byte, however long it has run,
     });
     const turn = () => new Promise((resolve) => setImmediate(resolve));
     const download = lakeview.exports.video('vid-1', directory(join(folder, 'out')));
-    await turn();
+    // The destination is checked on disk before the object is asked for, which takes a few turns.
+    while (sent.length < 2) await turn();
     await turn();
 
     // Ten minutes in all, with a byte every 50 seconds: slow, but never silent for 60.

@@ -61,6 +61,18 @@ test('every property of every schema in the spec is in its shape', () => {
   assert.ok(checked > 400, `only ${checked} properties were checked`);
 });
 
+test('include is taken only by the two reads every Lakeview SDK offers it on', () => {
+  const taking = Object.values<OperationSpec>(OPS).filter((operation) => Object.hasOwn(operation.query, 'include'));
+  assert.deepEqual(taking.map((operation) => operation.id).sort(), ['v1.folders.show', 'v1.videos.show']);
+});
+
+test('the changelog dates the entry of the version in package.json', () => {
+  const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const headings = readFileSync(join(root, 'CHANGELOG.md'), 'utf8').split('\n').filter((line) => line.startsWith(`## [${version}]`));
+  assert.equal(headings.length, 1);
+  assert.match(headings[0]!, /^## \[[0-9.]+\] - \d{4}-\d{2}-\d{2}$/);
+});
+
 test('every error code in the spec has its own kind', async () => {
   const { ApiError } = await import('../src/errors.ts');
   const codes: string[] = spec.components.schemas.ApiError.properties.errors.items.properties.code.enum;

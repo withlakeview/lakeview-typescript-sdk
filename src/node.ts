@@ -54,7 +54,8 @@ export async function openFile(path: string): Promise<UploadSource> {
  */
 export function directory(path: string): ExportDestination {
   const root = resolve(path);
-  const target = (key: string): string => join(root, ...key.split(/[\\/]/));
+  // Only `/` parts folders in a key. On Unix a backslash is a character of the file's name.
+  const target = (key: string): string => join(root, ...key.split('/'));
 
   return {
     async check(key) {

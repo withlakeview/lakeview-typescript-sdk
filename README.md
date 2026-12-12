@@ -84,7 +84,7 @@ In a browser or a Worker, pass a `File` in place of `openFile()`.
 
 ### Handle an error
 
-Every error the SDK throws extends `LakeviewError` and has a `kind`. An error answer from the API is an `ApiError`, and its `kind` is the API's error code.
+Every error the SDK throws extends `LakeviewError` and has a `kind`. An error answer from the API is an `ApiError`: its `kind` is the API's error code, and `errors` names each field a failed validation refused.
 
 ```ts
 import { ApiError } from '@withlakeview/sdk';
@@ -160,7 +160,7 @@ A request is tried up to 3 times when the API says the error can be retried, or 
 
 ### Trace ids
 
-Every API request carries an `X-Trace-Id` header. A failed call has the id in `error.traceId` and in its message: quote it when you write to support. To follow a call through your own logs, pass your own id; it must be a ULID, because Lakeview replaces anything else with an id of its own.
+Every API request carries an `X-Trace-Id` header. A failed call has the id in `error.traceId` and in its message: quote it when you write to support. To follow a call through your own logs, pass your own id, which must be a ULID: the SDK refuses anything else, because Lakeview would replace it with an id of its own.
 
 ```ts
 await lakeview.videos.get(videoId, undefined, { traceId: '01JQ8Z5K3V9X2M4N6P8R0T1W3Y' });
