@@ -24,7 +24,12 @@ if [ -n "$unwanted" ]; then
   exit 1
 fi
 
-npm publish --dry-run --silent >/dev/null 2>"$work/dry-run.log" || { cat "$work/dry-run.log" >&2; exit 1; }
+# Once a version is on npm, the dry run refuses it as already published until
+# the next release raises it. That refusal says nothing about the package, so
+# it passes here; scripts/release.sh runs the dry run again on the new version.
+if ! npm publish --dry-run --loglevel=error >/dev/null 2>"$work/dry-run.log"; then
+  grep -q 'cannot publish over the previously published versions' "$work/dry-run.log" || { cat "$work/dry-run.log" >&2; exit 1; }
+fi
 
 # A scratch project outside the repo, so nothing resolves from this checkout.
 mkdir "$work/app"
