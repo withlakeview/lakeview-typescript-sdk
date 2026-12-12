@@ -200,6 +200,10 @@ const lakeview = new Lakeview({
 console.log(await lakeview.videos.list().toArray()); // []
 ```
 
+## For coding agents
+
+Install the SDK's agent skill into your project with `npx skills add withlakeview/lakeview-typescript-sdk`.
+
 ## Documentation
 
 - API reference: [withlakeview.com/docs/api](https://withlakeview.com/docs/api)

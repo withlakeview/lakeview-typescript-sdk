@@ -17,10 +17,16 @@ function complete(snippet: string): string {
   return `${lines.join('\n')}\n${snippet}`;
 }
 
-test('every TypeScript snippet in the README type-checks against the SDK', () => {
-  const readme = readFileSync(join(root, 'README.md'), 'utf8');
-  const snippets = [...readme.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1]!);
-  assert.ok(snippets.length >= 8, `only ${snippets.length} snippets were found`);
+// The agent skill shows the same calls to coding agents, so its snippets are held to the same check.
+const documents = [
+  { file: 'README.md', least: 8 },
+  { file: 'skills/lakeview-typescript-sdk/SKILL.md', least: 8 },
+];
+
+for (const { file, least } of documents) test(`every TypeScript snippet in ${file} type-checks against the SDK`, () => {
+  const text = readFileSync(join(root, file), 'utf8');
+  const snippets = [...text.matchAll(/```ts\n([\s\S]*?)```/g)].map((match) => match[1]!);
+  assert.ok(snippets.length >= least, `only ${snippets.length} snippets were found`);
 
   const folder = join(root, 'test/.readme');
   rmSync(folder, { recursive: true, force: true });
@@ -41,7 +47,7 @@ test('every TypeScript snippet in the README type-checks against the SDK', () =>
     try {
       execFileSync(join(root, 'node_modules/.bin/tsc'), ['-p', folder], { stdio: 'pipe' });
     } catch (error) {
-      assert.fail(`README snippets do not compile:\n${(error as { stdout: Buffer }).stdout.toString()}`);
+      assert.fail(`${file} snippets do not compile:\n${(error as { stdout: Buffer }).stdout.toString()}`);
     }
   } finally {
     rmSync(folder, { recursive: true, force: true });
