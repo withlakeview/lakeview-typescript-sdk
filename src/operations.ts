@@ -23,8 +23,8 @@ export interface Polled {
   type: string;
   status: string;
   error: { class: string | null; reason: string | null } | null;
-  /** How long the server asks to wait before the next poll. */
-  pollAfterSeconds: number | null | undefined;
+  /** How long the server asks to wait before the next poll, as it came from the wire. */
+  pollAfterSeconds: unknown;
 }
 
 /**
@@ -53,7 +53,8 @@ export async function pollUntilSucceeded<T>(
     if (state.status !== 'queued' && state.status !== 'running') throw new UnexpectedOperationStatusError(id, state.status);
     // A wait after the final poll would only delay the timeout.
     if (attempt >= maxPolls) throw new OperationTimedOutError(id, state.status, maxPolls);
-    await http.waitAsAsked(waitSeconds(state.pollAfterSeconds ?? DEFAULT_POLL_AFTER_SECONDS));
+    // A wait that is not a number (a proxy's rewrite, say) counts as none: a poll loop must never run without a pause.
+    await http.waitAsAsked(waitSeconds(typeof state.pollAfterSeconds === 'number' ? state.pollAfterSeconds : DEFAULT_POLL_AFTER_SECONDS));
   }
 }
 

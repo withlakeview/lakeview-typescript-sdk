@@ -7,7 +7,9 @@
 #   1. The tree is clean, HEAD is origin/main, and the version has a changelog
 #      section and no tag yet.
 #   2. scripts/q.sh and scripts/runtimes.sh pass.
-#   3. The tag v<version> is pushed and the package is published to npm.
+#   3. The package is published to npm, and then the tag v<version> is pushed.
+#      Publishing comes first: when it fails, nothing is tagged and the script
+#      can simply be run again.
 #
 # An npm version can be removed only for a short time after it is published, so
 # step 3 asks before it runs.
@@ -40,8 +42,8 @@ fi
 read -r -p "release: tag $tag and publish @withlakeview/sdk $version to npm? [y/N] " answer
 [ "$answer" = y ] || die "stopped; nothing was tagged or published."
 
+npm publish
 git tag "$tag"
 LEFTHOOK=0 git push origin "$tag"
-npm publish
 gh release create "$tag" --title "$tag" --notes "See CHANGELOG.md."
 echo "release: published @withlakeview/sdk $version and tagged $tag"

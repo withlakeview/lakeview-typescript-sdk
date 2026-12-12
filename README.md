@@ -100,6 +100,8 @@ const file = await openFile('./talk.mov');
 const paused = await lakeview.uploads.start(file, {
   folderId: 12,
   sourceMetadata: { durationSeconds: 1840 },
+  // Keep the session's id: after a failure, uploads.resume() continues from it.
+  onSession: (session) => console.log(session.id),
   // Called after each part. Return false to pause.
   onProgress: ({ bytesUploaded, totalBytes }) => bytesUploaded / totalBytes < 0.5,
 });

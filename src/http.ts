@@ -76,8 +76,12 @@ const API_TIMEOUT_MS = 8_000;
 
 const STORAGE_TRIES = 3;
 const STORAGE_RETRY_BASE_MS = 100;
-/** Long, because objects can be large. A transfer that stalls ends here and is tried again. */
-const STORAGE_TIMEOUT_MS = 300_000;
+/**
+ * How long a storage transfer may go without progress: until the answer's
+ * headers arrive, and then between two pieces of a download. It is not a limit
+ * on the whole transfer, which for a large object takes longer than this.
+ */
+const STORAGE_STALL_MS = 300_000;
 
 function parseJson(text: string): unknown {
   if (text === '') return undefined;
@@ -154,7 +158,7 @@ export class Http {
           body,
           // A redirect could send a write to another address as a read. It is reported as an error instead.
           redirect: 'manual',
-          signal: this.#signal(this.#timeoutMs, options.signal),
+          signal: options.signal ? AbortSignal.any([AbortSignal.timeout(this.#timeoutMs), options.signal]) : AbortSignal.timeout(this.#timeoutMs),
         });
         const text = await response.text();
         if (response.ok) return { status: response.status, body: parseJson(text) };
@@ -183,22 +187,31 @@ export class Http {
     method: 'GET' | 'PUT',
     url: string,
     init: { body?: () => BodyInit | Promise<BodyInit>; headers?: Record<string, string>; signal?: AbortSignal | undefined },
-    read: (response: Response) => Promise<T>,
+    read: (response: Response, progressed: () => void) => Promise<T>,
   ): Promise<T> {
     const where = `Storage ${method} ${withoutQuery(url)}`;
     for (let attempt = 1; ; attempt++) {
       init.signal?.throwIfAborted();
       let failure: StorageError;
+      // Made again for each try: a failed try may have read part of the body. Made
+      // outside the `try`, so a file that cannot be read is the caller's error, not storage's.
+      const body = init.body ? await init.body() : undefined;
+      const stalled = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const progressed = (): void => {
+        clearTimeout(timer);
+        timer = setTimeout(() => stalled.abort(), STORAGE_STALL_MS);
+      };
+      progressed();
       try {
         let response: Response;
         try {
           response = await this.#fetch(url, {
             method,
             headers: init.headers,
-            // Made again for each try: a failed try may have read part of the body.
-            body: init.body ? await init.body() : undefined,
+            body,
             redirect: 'manual',
-            signal: this.#signal(STORAGE_TIMEOUT_MS, init.signal),
+            signal: init.signal ? AbortSignal.any([stalled.signal, init.signal]) : stalled.signal,
           });
         } catch {
           throw new StorageError(`${where} got no answer.`, null);
@@ -207,20 +220,18 @@ export class Http {
           await response.body?.cancel().catch(() => {});
           throw new StorageError(`${where} failed with HTTP ${response.status}.`, response.status);
         }
-        return await read(response);
+        progressed();
+        return await read(response, progressed);
       } catch (error) {
         init.signal?.throwIfAborted();
         if (!(error instanceof StorageError)) throw error;
         failure = error;
+      } finally {
+        clearTimeout(timer);
       }
       const again = failure.status === null || failure.status >= 500 || failure.status === 408 || failure.status === 429;
       if (attempt >= STORAGE_TRIES || !again) throw failure;
       await this.#sleep(STORAGE_RETRY_BASE_MS * 2 ** (attempt - 1));
     }
-  }
-
-  #signal(timeoutMs: number, signal: AbortSignal | undefined): AbortSignal {
-    const timeout = AbortSignal.timeout(timeoutMs);
-    return signal ? AbortSignal.any([timeout, signal]) : timeout;
   }
 }

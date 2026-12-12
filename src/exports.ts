@@ -168,7 +168,7 @@ export class Exports extends ExportsOperations {
   }
 
   #fetchObject(key: string, url: string, destination: ExportDestination, signal: AbortSignal | undefined): Promise<number> {
-    return this.http.storage('GET', url, { signal }, async (response) => {
+    return this.http.storage('GET', url, { signal }, async (response, progressed) => {
       // A body the runtime decompressed no longer has the length the header names.
       const declared = response.headers.get('Content-Encoding') ? null : response.headers.get('Content-Length');
       const expected = declared === null || declared === '' ? null : Number(declared);
@@ -188,6 +188,7 @@ export class Exports extends ExportsOperations {
             return fail(controller);
           }
           if (!chunk.done) {
+            progressed();
             bytes += chunk.value.byteLength;
             return controller.enqueue(chunk.value);
           }

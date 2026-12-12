@@ -48,8 +48,9 @@ const MIN_WAIT_SECONDS = 1;
 /** One answer from the server must not hold the caller for longer than this. */
 const MAX_WAIT_SECONDS = 300;
 
-/** Rounds up, so half a second waits a full one and never less than asked. */
-export function waitSeconds(seconds: number): number {
+/** Rounds up, so half a second waits a full one and never less than asked. Anything that is not a number waits the shortest time. */
+export function waitSeconds(seconds: unknown): number {
+  if (typeof seconds !== 'number' || Number.isNaN(seconds)) return MIN_WAIT_SECONDS;
   return Math.max(MIN_WAIT_SECONDS, Math.min(MAX_WAIT_SECONDS, Math.ceil(seconds)));
 }
 

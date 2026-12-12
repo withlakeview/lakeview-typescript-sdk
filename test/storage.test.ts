@@ -130,3 +130,15 @@ test('a file that is not audio is refused as an audio track, and a web File uplo
   assert.equal(result.video?.id, 'vid-1');
   assert.equal(await (sent[1]!.body as Blob).text(), 'abc');
 });
+
+test('an upload names its session before the first part, and a file that cannot be read is not blamed on storage', async () => {
+  const { lakeview, sent, slept } = fakeClient([
+    json({ data: session('u-7', 'video', 3), meta: { part_size: 4, total_parts: 1, presigned_urls: [{ part_number: 1, url: SIGNED }], completed_parts: [] } }, 201),
+  ]);
+  const seen: string[] = [];
+  const unreadable = { name: 'clip.mp4', size: 3, slice: () => Promise.reject(new InvalidArgumentError('the file got shorter')) };
+  await assert.rejects(lakeview.uploads.start(unreadable, { onSession: (started) => seen.push(started.id) }), /the file got shorter/);
+  assert.deepEqual(seen, ['u-7']);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(slept, []);
+});

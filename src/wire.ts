@@ -175,10 +175,12 @@ export function queryPairs(spec: OperationSpec, params: Record<string, unknown>)
       if (!isObject(value)) continue;
       for (const [field, fieldValue] of Object.entries(value)) {
         const name = wire.replace('<key>', field);
+        // A filter left undefined or null is no filter. Sent as text it would match nothing.
+        if (fieldValue === undefined || fieldValue === null) continue;
         if (Array.isArray(fieldValue)) {
           for (const item of fieldValue) pairs.push([`${name}[]`, String(item)]);
         } else {
-          pairs.push([name, typeof fieldValue === 'boolean' ? String(fieldValue) : String(fieldValue)]);
+          pairs.push([name, String(fieldValue)]);
         }
       }
     } else if (kind === 'csv') {

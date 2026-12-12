@@ -166,7 +166,7 @@ test('an id that is empty or only dots is refused before anything is sent', asyn
 test('filters are written the way the API reads them', async () => {
   const { lakeview, sent } = fakeClient([json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: [], count: 0, index_status: 'ready', request_id: 'r-1' })]);
   await lakeview.videos
-    .list({ folderId: null, tags: ['a', 'b'], customFields: { partner: 'Acme', regions: ['eu', 'us'], featured: true }, notMatchingFields: true, includeSubfolders: false, customFieldsMissing: [] })
+    .list({ folderId: null, tags: ['a', 'b'], customFields: { partner: 'Acme', regions: ['eu', 'us'], featured: true, unset: undefined as unknown as string }, notMatchingFields: true, includeSubfolders: false, customFieldsMissing: [] })
     .toArray();
   assert.deepEqual([...sent[0]!.url.searchParams], [
     ['filter[folder_id]', 'null'],
@@ -225,4 +225,14 @@ test('a finished Operation is not asked for again, and one page of Videos reads 
   const page = await lakeview.videos.page(2, { search: 'demo' });
   assert.deepEqual([page.videos.map((video) => video.id), page.page, page.lastPage, page.total, page.readyTotal], [['vid-a', 'vid-b'], 2, 3, 5, 4]);
   assert.deepEqual([...sent[1]!.url.searchParams], [['filter[search]', 'demo'], ['page', '2']]);
+});
+
+test('a wait that is not a number still pauses between polls', async () => {
+  const { lakeview, slept } = fakeClient([
+    json({ data: operationResource('op-1', 'running', { poll_after_seconds: '2s' }) }),
+    json({ data: operationResource('op-1', 'succeeded') }),
+  ]);
+  await lakeview.operations.wait('op-1');
+  assert.equal(slept.length, 1);
+  assert.ok(slept[0]! >= 2000 && slept[0]! < 3000, `slept ${slept[0]}`);
 });
