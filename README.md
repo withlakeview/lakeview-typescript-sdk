@@ -118,13 +118,16 @@ console.log('Watch at', stream.watchUrl);
 
 ### Run a webinar
 
-A Live Event is a webinar with a page people sign up on. `create()` schedules it; an `encoder` event answers with `meta.ingest`, the address and stream key for your encoder, and only this answer has the key.
+A Live Event is a webinar with its own page, where people sign up with a form. Create it, add people yourself if they signed up elsewhere, and see afterwards who watched.
 
 ```ts
-const event = await lakeview.liveEvents.create({ source: 'encoder', title: 'Quarterly update', scheduledStartAt: '2027-01-14T16:00:00Z' });
-console.log(event.pageUrl, event.meta?.ingest.streamKey);
+const event = await lakeview.liveEvents.create({ source: 'encoder', title: 'Product launch', scheduledStartAt: '2027-01-20T15:00:00Z' });
+console.log(event.pageUrl);
+// An encoder event comes with its server address and stream key, in this answer only.
+console.log(event.meta?.ingest.serverUrl, event.meta?.ingest.streamKey);
 
-// Sign someone up yourself. Lakeview emails them the join link unless you pass notify: false.
+// Each person gets their own join link, shown only in the answer that adds them.
+// Lakeview emails it to them unless you pass notify: false.
 const registration = await lakeview.liveEvents.createRegistration(event.id, { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' });
 console.log(registration.joinUrl);
 
@@ -134,7 +137,7 @@ for await (const person of lakeview.liveEvents.registrations(event.id)) {
 }
 ```
 
-`update`, `reschedule` and `cancel` change a scheduled event. A `studio` event takes guests backstage through `createGuestLink()`, and `revokeGuestLink()` turns the link off. Subscribe a webhook endpoint to `live_event.*` and `registration.*` to hear when an event starts, ends, has its replay, or gets a sign-up.
+`update()`, `reschedule()` and `cancel()` change a scheduled event. A `studio` event takes guest speakers backstage through `createGuestLink()`, and `revokeGuestLink()` turns the link off. The `live_event.*` and `registration.created` webhooks tell you when an event is scheduled, starts, ends, is cancelled or has its replay ready, and when someone signs up.
 
 ### Download an export
 
