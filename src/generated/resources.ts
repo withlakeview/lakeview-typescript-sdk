@@ -137,7 +137,8 @@ export class CapabilitiesOperations extends ResourceBase {
    * Returns the actions the authenticated caller can perform and what each costs,
    * filtered to the caller's token abilities and plan. Cross-reference these names with
    * a resource's `meta.available_actions` to confirm both that you may perform an action
-   * and that the resource is in a state where it can run. For a test account's key,
+   * and that the resource is in a state where it can run. `meta.plan` says whether your Plan
+   * has webinars (Live events) and the Studio. For a test account's key,
    * `meta.test_account` gives `expires_at`, when the account is deleted, and `claim_url`, the
    * link a person opens to keep it.
    */
@@ -388,12 +389,153 @@ export class ImportsOperations extends ResourceBase {
   }
 }
 
+export class LiveEventsOperations extends ResourceBase {
+  /**
+   * List a Live Event's registrations
+   *
+   * Returns the people signed up for the event in cursor pages, oldest first, each with their
+   * attendance: whether they attended, when they first joined and how many
+   * minutes they watched while it was live.
+   */
+  registrations(liveEventId: string, options?: RequestOptions): List<M.LiveEventRegistration> {
+    return this.sendList(OPS.liveEventsRegistrationsIndex, [liveEventId], undefined, options);
+  }
+
+  /**
+   * Add a registration
+   *
+   * Signs a person up for the event and returns their join link. Lakeview emails them the
+   * confirmation and the reminders before the start, as it does for the sign-up page, unless
+   * you send `"notify": false`. Adding an email already signed up returns that registration
+   * with a 200 and sends nothing. An event that is open to everyone, that people join with an
+   * SSO login, or that is cancelled or over is a 409.
+   */
+  createRegistration(liveEventId: string, params: M.AddLiveEventRegistrationParams, options?: RequestOptions): Promise<M.AddedLiveEventRegistration> {
+    return this.sendOne(OPS.liveEventsRegistrationsStore, [liveEventId], params, options);
+  }
+
+  /**
+   * Read a registration
+   *
+   * Returns the person and their attendance. Their join link is shown only when they are added.
+   */
+  getRegistration(liveEventId: string, registrationId: string, options?: RequestOptions): Promise<M.LiveEventRegistration> {
+    return this.sendOne(OPS.liveEventsRegistrationsShow, [liveEventId, registrationId], undefined, options);
+  }
+
+  /**
+   * Remove a registration
+   *
+   * Takes the person off the event. Their join link stops working and they get no more
+   * reminders. A person who has already opened the room stays, with their attendance: that is
+   * a 409. Returns no content.
+   */
+  deleteRegistration(liveEventId: string, registrationId: string, options?: RequestOptions): Promise<void> {
+    return this.sendNone(OPS.liveEventsRegistrationsDestroy, [liveEventId, registrationId], undefined, options);
+  }
+
+  /**
+   * List the caller's Live Events
+   *
+   * Returns your Team's live events in cursor pages, latest start first, in every state and
+   * from every source: your encoder, a meeting, the Studio or a Video. Pass `filter[state]` for
+   * one state, and `filter[from]` and `filter[to]` for the events that start in a range of UTC
+   * days. Each event names the Live Stream it goes live on.
+   */
+  list(params?: LiveEventsListParams, options?: RequestOptions): List<M.LiveEvent> {
+    return this.sendList(OPS.liveEventsIndex, [], params, options);
+  }
+
+  /**
+   * Create a Live Event
+   *
+   * Schedules an event that goes live from your encoder, a meeting, the Studio or a ready Video,
+   * the same event the app makes, and it shows in Live like one made there. An `encoder` event
+   * comes back with `meta.ingest`, the server address and stream key for your encoder; this is
+   * the only time the stream key is shown. Go live and end with the calls of the event's
+   * `live_stream_id`. A plan without webinars gets the `feature_not_on_plan` error.
+   */
+  create(params: M.StoreLiveEventParams, options?: RequestOptions): Promise<M.LiveEvent & { meta?: {
+      ingest: {
+        serverUrl: string;
+        streamKey: string;
+      };
+    } }> {
+    return this.sendOne(OPS.liveEventsStore, [], params, options);
+  }
+
+  /**
+   * Read a Live Event
+   *
+   * Returns the event: its state, its times, the page you send people to, the Live Stream it
+   * goes live on and, once it has one, the Video of its replay. Poll this to follow an event.
+   * An event of another Team is a 404.
+   */
+  get(liveEventId: string, options?: RequestOptions): Promise<M.LiveEvent> {
+    return this.sendOne(OPS.liveEventsShow, [liveEventId], undefined, options);
+  }
+
+  /**
+   * Edit a Live Event
+   *
+   * Changes a scheduled event's title, description, how people register and which room features
+   * are on. Fields left out keep their value. Once someone has registered, how they register can
+   * no longer change. A `video` event takes its room setup from the event whose replay it plays,
+   * so it can't be edited here. An event that is no longer scheduled is a 409.
+   */
+  update(liveEventId: string, params?: M.UpdateLiveEventParams, options?: RequestOptions): Promise<M.LiveEvent> {
+    return this.sendOne(OPS.liveEventsUpdate, [liveEventId], params, options);
+  }
+
+  /**
+   * Reschedule a Live Event
+   *
+   * Moves a scheduled event to a new start. The event's `live_stream_id` can change, so read it again from the answer. An event
+   * that is no longer scheduled, or whose booking can't move, is a 409.
+   */
+  reschedule(liveEventId: string, params: M.RescheduleLiveEventParams, options?: RequestOptions): Promise<M.LiveEvent> {
+    return this.sendOne(OPS.liveEventsReschedule, [liveEventId], params, options);
+  }
+
+  /**
+   * Cancel a Live Event
+   *
+   * Calls off an event before it airs and releases its booking. It then reads as `cancelled`. An
+   * event that is already live or over, or whose booking can't be released, is a 409.
+   */
+  cancel(liveEventId: string, options?: RequestOptions): Promise<M.LiveEvent> {
+    return this.sendOne(OPS.liveEventsCancel, [liveEventId], undefined, options);
+  }
+
+  /**
+   * Make a Studio guest link
+   *
+   * Makes a new link a guest opens to join a Studio event backstage, with no account, and turns
+   * off the link before it: an event has one link that works at a time. The plan's limit on
+   * guests on the Stage still holds. An event that is not a Studio event is a 409.
+   */
+  createGuestLink(liveEventId: string, options?: RequestOptions): Promise<M.StudioGuestLink> {
+    return this.sendOne(OPS.liveEventsStudioGuestLinkStore, [liveEventId], undefined, options);
+  }
+
+  /**
+   * Revoke the Studio guest link
+   *
+   * Turns off the event's guest link, so nobody new can join through it. A guest already in
+   * the Studio stays until they leave; one who has not joined yet is turned away. An event that
+   * is not a Studio event is a 409.
+   */
+  revokeGuestLink(liveEventId: string, options?: RequestOptions): Promise<void> {
+    return this.sendNone(OPS.liveEventsStudioGuestLinkDestroy, [liveEventId], undefined, options);
+  }
+}
+
 export class LiveStreamsOperations extends ResourceBase {
   /**
    * Set a Live Stream's recording
    *
-   * Makes an uploaded Video the recording of an ended stream without DVR, such as a Shorelive
-   * Studio stream. The stream's live viewing then counts under that Video, in its Viewer Rows
+   * Makes an uploaded Video the recording of an ended stream without DVR, such as a Studio
+   * stream. The stream's live viewing then counts under that Video, in its Viewer Rows
    * and the live part of its Video Totals. A stream that has not ended returns a 409.
    */
   linkRecording(liveStreamId: string, params: M.LinkLiveStreamRecordingParams, options?: RequestOptions): Promise<M.LiveStream> {
@@ -520,7 +662,7 @@ export class LiveStreamsOperations extends ResourceBase {
    * Say a Live Stream gets no recording
    *
    * For an ended stream without DVR whose recording comes from outside Lakeview, such as a
-   * Shorelive Studio stream: no recording will come, so the library shows No recording at once
+   * Studio stream: no recording will come, so the library shows No recording at once
    * instead of waiting for one. Saying it again changes nothing, and a recording set later still
    * counts. A stream that has not ended returns a 409.
    */
@@ -717,21 +859,10 @@ export class SearchOperations extends ResourceBase {
    * `index_status: unavailable` and no results, not an error.
    */
   query(params: SearchQueryParams, options?: RequestOptions): Promise<{
-    data: {
-      videoId: string;
-      videoTitle: string;
-      audioTrackId: string | null;
-      trackLabel: string | null;
-      language: string | null;
-      startSeconds: number;
-      endSeconds: number;
-      text: string;
-      score: number;
-      deepLink: string;
-    }[];
-    count: number;
+    data: string[];
+    count: 0;
     overage?: boolean;
-    indexStatus: "available";
+    indexStatus: "unavailable";
     requestId: string;
   }> {
     return this.sendOne(OPS.search, [], params, options);
@@ -807,11 +938,13 @@ export class TeamOperations extends ResourceBase {
    * Get the Team's usage
    *
    * Returns this period's usage lines for storage, processing and semantic searches, plus
-   * live streaming when the plan includes it. Each line has the amount used, the plan cap
+   * live streaming and Studio hours when the plan includes them. Each line has the amount used, the plan cap
    * and, for the monthly meters, a projected end-of-period figure. Live streaming is counted
    * in hundredths of a connected minute, whatever kind of stream it is. The
    * response also says whether the plan includes live streaming, and gives the overage
-   * budget's state: the budget, the projected overage, the headroom left, and the alert level.
+   * budget's state: the budget, the projected overage, the headroom left, and the alert level. On a plan with
+   * webinars it also gives the Live levels: guests on the Studio Stage at once, people in a
+   * webinar's room at once, and this month's webinar emails against the plan's level.
    */
   usage(options?: RequestOptions): Promise<M.TeamUsage> {
     return this.sendOne(OPS.teamUsage, [], undefined, options);
@@ -1466,6 +1599,18 @@ export type FoldersListParams = {
 export type FoldersGetParams = {
   /** Relationships to return with the resource, by name. */
   include?: string[];
+};
+
+export type LiveEventsListParams = {
+  /**
+   * Only events in this state: `scheduled`, `connecting`, `ready`, `live`, `interrupted`,
+   * `ended`, `replay_ready`, `cancelled` or `failed`.
+   */
+  state?: "scheduled" | "connecting" | "ready" | "live" | "interrupted" | "ended" | "replay_ready" | "cancelled" | "failed";
+  /** Only events that start on or after this UTC day, as `YYYY-MM-DD`. */
+  from?: string;
+  /** Only events that start on or before this UTC day, as `YYYY-MM-DD`. */
+  to?: string;
 };
 
 export type LiveStreamsPlaybackParams = {

@@ -5,6 +5,7 @@ import {
   Lakeview,
   LakeviewError,
   verifyWebhookSignature,
+  type AddLiveEventRegistrationParams,
   type ExportDestination,
   type ExportProgress,
   type UploadProgress,
@@ -231,6 +232,20 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
       return exported(
         await lakeview.exports.library(workspace.destination, { ...defined({ tiers: args.tiers, onProgress: wantsProgress ? onExport : undefined }), ...waitOptions }),
       );
+    case 'liveEvents.list':
+      return ids(lakeview.liveEvents.list());
+    case 'liveEvents.createRegistration': {
+      const registration = await lakeview.liveEvents.createRegistration(
+        args.live_event_id as string,
+        {
+          firstName: args.first_name as string,
+          lastName: args.last_name as string,
+          email: args.email as string,
+          ...(defined({ notify: args.notify }) as Pick<AddLiveEventRegistrationParams, 'notify'>),
+        },
+      );
+      return { id: registration.id, join_url: registration.joinUrl };
+    }
     default:
       throw new Error(`the runner has no line for ${name}`);
   }

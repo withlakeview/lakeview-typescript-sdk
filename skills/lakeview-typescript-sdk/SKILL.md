@@ -22,7 +22,7 @@ const lakeview = new Lakeview({ token: process.env.LAKEVIEW_API_TOKEN });
 
 Client options: `token`, `baseUrl` (default `https://withlakeview.com/api/v1`, version included), `fetch` (a proxy or a test double), `timeoutMs` (one try of one API request, default 8000), `sleep` (replaces the waits between tries and polls, for tests).
 
-Every part of the API is a property of the client: `apiTokens`, `assets`, `audioTracks`, `capabilities`, `exports`, `fieldSchemas`, `folders`, `imports`, `liveStreams`, `operations`, `renditions`, `screenings`, `search`, `stats`, `team`, `testAccounts`, `uploads`, `videos`, `webhookEndpoints`.
+Every part of the API is a property of the client: `apiTokens`, `assets`, `audioTracks`, `capabilities`, `exports`, `fieldSchemas`, `folders`, `imports`, `liveEvents`, `liveStreams`, `operations`, `renditions`, `screenings`, `search`, `stats`, `team`, `testAccounts`, `uploads`, `videos`, `webhookEndpoints`.
 
 Every method takes, as its last argument, per-call `RequestOptions`: `signal` (an `AbortSignal`), `traceId` and `idempotencyKey`.
 
@@ -204,6 +204,7 @@ console.log(video.title, link.url, playback, folder.id, found, rows.length, expo
 - `videos`: `list`, `page`, `get`, `create`, `update`, `delete`, `archive`, `moveToFolder`, `renditions`, `playback`, `reprocess`, `retryFailed`, `replaceSource`, `transcript`, `correctTranscript`, `exportTranscript`, `retranscribe`, `transcribeAnyway`, `requestCaptionTranslations`, `replaceChapters`, `tags`, `renameTag`, `deleteTag`, `watchLinks`, `createWatchLink`, `revokeWatchLink`, `publicLink`, `turnOnPublicLink`, `turnOffPublicLink`, and the `preview*` calls above.
 - `folders`: `list`, `topLevel`, `inside`, `get`, `create`, `update`, `move`, `delete`, `shareLinks`, `createShareLink`, `revokeShareLink`.
 - `liveStreams`: `reserve`, `meeting`, `get`, `list`, `goLive`, `end`, `playback`, `hostPreviewGrant`, `updateScheduledStart`, `updateCustomFields`, `linkRecording`, `markNoRecording`, `restreamDestinations`, `addRestreamDestination`, `changeRestreamDestination`, `removeRestreamDestination`.
+- `liveEvents` (webinars): `list`, `get`, `create` (an `encoder` event's `meta.ingest.streamKey` is shown only here), `update`, `reschedule`, `cancel`, `registrations`, `createRegistration` (`notify: false` sends no email), `getRegistration`, `deleteRegistration`, `createGuestLink`, `revokeGuestLink`.
 - `screenings`: `create`, `list`, `get`, `update`, `cancel`, `playback`, `hlsLinks`, `createHlsLink`, `revokeHlsLink`.
 - `exports`: `video(videoId, destination, { tiers })`, `library(destination, options)` (creates and waits for a whole-library Export), `manifestForVideo(videoId)`. `directory(path)` from `@withlakeview/sdk/node` is a destination; any object with `write(key, body)` is one too.
 - `stats`: `dailyRows`, `liveRows`, `viewers` (cursor-paged `List`s), `totals(videoId)`.

@@ -4,6 +4,7 @@ import {
   CapabilitiesOperations,
   FieldSchemasOperations,
   ImportsOperations,
+  LiveEventsOperations,
   LiveStreamsOperations,
   RenditionsOperations,
   SearchOperations,
@@ -40,6 +41,7 @@ export class Lakeview {
   readonly fieldSchemas: FieldSchemasOperations;
   readonly folders: Folders;
   readonly imports: ImportsOperations;
+  readonly liveEvents: LiveEventsOperations;
   readonly liveStreams: LiveStreamsOperations;
   readonly operations: Operations;
   readonly renditions: RenditionsOperations;
@@ -63,6 +65,7 @@ export class Lakeview {
     this.fieldSchemas = new FieldSchemasOperations(http);
     this.folders = new Folders(http);
     this.imports = new ImportsOperations(http);
+    this.liveEvents = new LiveEventsOperations(http);
     this.liveStreams = new LiveStreamsOperations(http);
     this.operations = new Operations(http);
     this.renditions = new RenditionsOperations(http);

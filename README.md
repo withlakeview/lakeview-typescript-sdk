@@ -116,6 +116,26 @@ await lakeview.liveStreams.goLive(stream.id);
 console.log('Watch at', stream.watchUrl);
 ```
 
+### Run a webinar
+
+A Live Event is a webinar with a page people sign up on. `create()` schedules it; an `encoder` event answers with `meta.ingest`, the address and stream key for your encoder, and only this answer has the key.
+
+```ts
+const event = await lakeview.liveEvents.create({ source: 'encoder', title: 'Quarterly update', scheduledStartAt: '2027-01-14T16:00:00Z' });
+console.log(event.pageUrl, event.meta?.ingest.streamKey);
+
+// Sign someone up yourself. Lakeview emails them the join link unless you pass notify: false.
+const registration = await lakeview.liveEvents.createRegistration(event.id, { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com' });
+console.log(registration.joinUrl);
+
+// After the event, each registration says who attended and for how long.
+for await (const person of lakeview.liveEvents.registrations(event.id)) {
+  console.log(person.email, person.attended, person.minutesWatched);
+}
+```
+
+`update`, `reschedule` and `cancel` change a scheduled event. A `studio` event takes guests backstage through `createGuestLink()`, and `revokeGuestLink()` turns the link off. Subscribe a webhook endpoint to `live_event.*` and `registration.*` to hear when an event starts, ends, has its replay, or gets a sign-up.
+
 ### Download an export
 
 `exports.video()` downloads a video's source file into a folder, and with `tiers` its encoded renditions too. `exports.library()` does the same for every video you have.
