@@ -4,8 +4,8 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## [Unreleased]
 
-- `liveEvents`: create, read, list, edit, reschedule and cancel Live Events (webinars); add, read, list and remove their registrations; make and revoke a Studio guest link.
-- The `live_event.*` and `registration.*` webhook events are in `WebhookSubscription`.
+- `liveEvents`: create, read, list, edit, reschedule and cancel Live Events (webinars); add, read, list and remove their registrations; make and revoke a Studio guest link. `create` returns the event; an `encoder` event also carries its server address and stream key in `meta.ingest`, in that answer only.
+- The `live_event.*` and `registration.created` webhook events are in `WebhookSubscription`.
 
 ## [0.1.0] - 2026-12-12
 
