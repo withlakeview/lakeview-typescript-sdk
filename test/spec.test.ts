@@ -32,7 +32,7 @@ test('every operation in the spec is sent with its method and path', () => {
       assert.equal(`/v1${ours.path}`, path, operation.operationId);
     }
   }
-  assert.equal(count, 110);
+  assert.equal(count, 122);
   assert.equal(generated.size, count);
 });
 
@@ -114,8 +114,12 @@ test("every operation sends the spec's request and reads the spec's answer", asy
   for (const [key, operation] of Object.entries<OperationSpec>(OPS)) {
     const row = names.find((candidate) => candidate.operation_id === operation.id)!;
     const responses: Record<string, { content?: Record<string, { schema: Schema }> }> = spec.paths[`/v1${operation.path}`][operation.method.toLowerCase()].responses;
-    const [status, response] = Object.entries(responses).find(([code, entry]) => code.startsWith('2') && (operation.result === 'none' || Object.values(entry.content ?? {})[0]?.schema.properties?.data || operation.result === 'document'))!;
-    const body = valueFor(Object.values(response.content ?? {})[0]?.schema) as { meta?: Record<string, unknown> } | null;
+    // Of an answer that comes in several forms, the one with the most keys, so its `meta` is read too.
+    const fullest = (schema: Schema | undefined): Schema | undefined =>
+      schema?.anyOf ? schema.anyOf.reduce((most, form) => (Object.keys(form.properties ?? {}).length > Object.keys(most.properties ?? {}).length ? form : most)) : schema;
+    const answer = (entry: { content?: Record<string, { schema: Schema }> }): Schema | undefined => fullest(Object.values(entry.content ?? {})[0]?.schema);
+    const [status, response] = Object.entries(responses).find(([code, entry]) => code.startsWith('2') && (operation.result === 'none' || answer(entry)?.properties?.data || operation.result === 'document'))!;
+    const body = valueFor(answer(response)) as { meta?: Record<string, unknown> } | null;
     if (body?.meta && 'next_cursor' in body.meta) body.meta.next_cursor = null;
 
     const { lakeview: client, sent } = fakeClient([new Response(body === null ? null : JSON.stringify(body), { status: Number(status) })]);

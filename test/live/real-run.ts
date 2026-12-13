@@ -1,5 +1,6 @@
 // A run against a real Lakeview, for a maintainer to see the SDK work end to
-// end: a test account, upload a small file, read, list, wait on an Operation, delete.
+// end: a test account, upload a small file, read, list, wait on an Operation, delete;
+// then a Live Event: create it, add a registration, read it, cancel.
 //
 //   LAKEVIEW_BASE_URL=https://lakeview.test/api/v1 node test/live/real-run.ts <video file>
 //
@@ -81,6 +82,22 @@ if (videoId) {
     () => { throw new Error('the deleted video is still there'); },
     (error) => { if (error instanceof ApiError && error.kind === 'resource_not_found') return error; throw error; },
   ), (error) => `404 ${error.kind}, trace id ${error.traceId}`);
+}
+
+// A Live Event a day ahead, with one person signed up who gets no email.
+const startAt = new Date(Date.now() + 86_400_000).toISOString();
+const event = await step('liveEvents.create', () => lakeview.liveEvents.create({ source: 'encoder', title: 'SDK real run', scheduledStartAt: startAt }), (created) => `event ${created.id} ${created.state}, stream key shown: ${created.meta?.ingest.streamKey !== undefined}`);
+if (event) {
+  const registration = await step(
+    'liveEvents.createRegistration',
+    () => lakeview.liveEvents.createRegistration(event.id, { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com', notify: false }),
+    (added) => `registration ${added.id}, join link given: ${added.joinUrl !== ''}`,
+  );
+  if (registration) {
+    await step('liveEvents.getRegistration', () => lakeview.liveEvents.getRegistration(event.id, registration.id), (read) => `${read.email}, attended ${read.attended}`);
+    await step('liveEvents.registrations', () => lakeview.liveEvents.registrations(event.id).toArray(), (people) => `${people.length} registered, ours listed: ${people.some((person) => person.id === registration.id)}`);
+  }
+  await step('liveEvents.cancel', () => lakeview.liveEvents.cancel(event.id), (cancelled) => `event ${cancelled.id} ${cancelled.state}`);
 }
 
 console.log(failed === 0 ? 'real run: every step passed' : `real run: ${failed} steps failed`);

@@ -6,6 +6,24 @@ export interface IncludedResource {
   [key: string]: unknown;
 }
 
+/** A person the caller signs up for a live event, as if they had filled in its sign-up page. */
+export interface AddLiveEventRegistrationParams {
+  /** The person's first name. At most 255 characters. */
+  firstName: string;
+  /** The person's last name. At most 255 characters. */
+  lastName: string;
+  /**
+   * The person's email. One registration per email: adding the same email again returns
+   * the registration already there.
+   */
+  email: string;
+  /**
+   * Whether Lakeview emails the person their confirmation, with the join link, and the
+   * reminders before the start. Send `false` when you send your own. Defaults to `true`.
+   */
+  notify?: boolean;
+}
+
 /**
  * A place the Live Stream's feed is also pushed to. The change takes effect the next time the
  * feed connects.
@@ -19,6 +37,41 @@ export interface AddRestreamDestinationParams {
   url: string;
   /** The platform's stream key. It is stored encrypted and never shown again. */
   streamKey: string;
+}
+
+export interface AddedLiveEventRegistration {
+  id: string;
+  /** The live event the person registered for. */
+  liveEventId: string;
+  /**
+   * The person's first name. Null once their details are erased, after the event's
+   * registration retention window.
+   */
+  firstName: string | null;
+  /** The person's last name. Null once their details are erased. */
+  lastName: string | null;
+  /** The person's email. Null once their details are erased. */
+  email: string | null;
+  /** When the person registered. */
+  registeredAt: string;
+  /**
+   * Whether the person was in the room while the event was live, as the event's
+   * attended list counts it.
+   */
+  attended: boolean;
+  /** When the person first opened the room. Null until they do. */
+  firstJoinedAt: string | null;
+  /**
+   * How long the person was in the room while the event was live, in minutes, to one
+   * decimal.
+   */
+  minutesWatched: number;
+  /**
+   * The person's own link into the event's room. It lets them in as this person, so send
+   * it to them alone. It is shown only in this response: keep it if you send your own
+   * emails.
+   */
+  joinUrl: string;
 }
 
 export interface ApiError {
@@ -139,6 +192,9 @@ export interface AudioTrack {
    */
   isPlayable: boolean;
 }
+
+/** What a Broadcast shows: a meeting fed in live, the Studio, where the Host and guests go live from the browser, the Host's own encoder (such as OBS) sending to Lakeview, or, for Simulive, a ready Video of the Organization's Lakeview team played at the published time. */
+export type BroadcastSource = "meeting" | "video" | "studio" | "encoder";
 
 export interface Capability {
   id: string;
@@ -1095,6 +1151,81 @@ export interface LinkLiveStreamRecordingParams {
   videoId: string;
 }
 
+export interface LiveEventRegistration {
+  id: string;
+  /** The live event the person registered for. */
+  liveEventId: string;
+  /**
+   * The person's first name. Null once their details are erased, after the event's
+   * registration retention window.
+   */
+  firstName: string | null;
+  /** The person's last name. Null once their details are erased. */
+  lastName: string | null;
+  /** The person's email. Null once their details are erased. */
+  email: string | null;
+  /** When the person registered. */
+  registeredAt: string;
+  /**
+   * Whether the person was in the room while the event was live, as the event's
+   * attended list counts it.
+   */
+  attended: boolean;
+  /** When the person first opened the room. Null until they do. */
+  firstJoinedAt: string | null;
+  /**
+   * How long the person was in the room while the event was live, in minutes, to one
+   * decimal.
+   */
+  minutesWatched: number;
+}
+
+export interface LiveEvent {
+  id: string;
+  /** The event's name, shown on its page. */
+  title: string;
+  /**
+   * How the event goes live: `encoder` for your own encoder (such as OBS), `meeting` for a
+   * meeting the Meeting Bot joins and sends on, `studio` for the Studio in the browser,
+   * or `video` for a ready Video played at the start time.
+   */
+  source: "encoder" | "meeting" | "studio" | "video";
+  /**
+   * Where the event is: `scheduled` (waiting for its start), `connecting` and `ready`
+   * (the feed is on its way in), `live` (viewers are watching), `interrupted` (the feed
+   * dropped while live), `ended`, `replay_ready` (the replay can be watched), `cancelled`
+   * (called off before it aired) or `failed` (it never aired). An event whose replay was
+   * deleted is `ended`.
+   */
+  state: "scheduled" | "connecting" | "ready" | "live" | "interrupted" | "ended" | "replay_ready" | "cancelled" | "failed";
+  /** When the event is set to start. */
+  scheduledStartAt: string;
+  /** The time zone the event's page shows its times in. */
+  timezone: string;
+  /** When the event went live. Null until it does. */
+  wentLiveAt: string | null;
+  /** When the event ended. Null until it does. */
+  endedAt: string | null;
+  /**
+   * The page you send people to: the sign-up page while people can register, otherwise
+   * the watch page. It is on your Team's own address when you have
+   * one. Null for a `failed` event, which has no page.
+   */
+  pageUrl: string | null;
+  /**
+   * The Live Stream the event goes live on; go live and end with its calls. Null for a
+   * `video` event, which needs none, and for a `studio` event until the Studio first
+   * opens.
+   */
+  liveStreamId: string | null;
+  /**
+   * The Video viewers watch as the replay: once the event is `replay_ready`, or for a
+   * `video` event, the Video it played once it has ended. Null before then, and again
+   * once the replay is deleted.
+   */
+  replayVideoId: string | null;
+}
+
 export interface LiveHostPreviewGrant {
   id: string;
   /** A Playback Token for the stream with `preview: true`. POST it as `{"token": "<grant>"}` to `pass_url` from a browser page on one of the stream's allowed sites. It works once only. */
@@ -1250,7 +1381,7 @@ export interface LiveStreamCredential {
    * Whether the stream is kept as a Video when it ends. A `normal` stream keeps every
    * segment as it runs and archives them into the Video; a `realtime` meeting stream
    * gets its Video from the meeting recording instead. With it off, no Video is made.
-   * It is always off for a Shorelive Studio stream, whose replay Shorelive uploads from
+   * It is always off for a Studio stream, whose replay the Live section uploads from
    * the Studio's own recording, so `video_url` stays null.
    */
   dvrMode: boolean;
@@ -1267,7 +1398,7 @@ export interface LiveStreamCredential {
   /**
    * How far behind the source viewers are. `normal` plays over HLS, about 15 to 20
    * seconds behind. `realtime` plays over WebRTC, about 2 to 4 seconds behind, and is
-   * only available on meeting streams and Shorelive Studio streams.
+   * only available on meeting streams and Studio streams.
    *
    * | |
    * |---|
@@ -1283,7 +1414,7 @@ export interface LiveStreamCredential {
   /**
    * How many people are watching now: the viewing sessions whose player signalled in
    * the last two minutes, so it trails a join or a leave by up to two minutes. Your own
-   * green room monitor is not counted. Null unless the stream is `live`.
+   * preview is not counted. Null unless the stream is `live`.
    */
   viewers: number | null;
   /**
@@ -1364,7 +1495,7 @@ export interface LiveStreamCredential {
 }
 
 /**
- * How quickly a Live Stream reaches viewers. `normal` is played over HLS. `realtime` is sent straight on to viewers over WebRTC (WHEP), with low-latency HLS as a fallback; it has a single quality level and stores no segments. Meeting streams always use `realtime`, and Shorelive Studio streams may. Any other stream from an encoder uses `normal`. The tier also changes how much capacity a stream reserves.
+ * How quickly a Live Stream reaches viewers. `normal` is played over HLS. `realtime` is sent straight on to viewers over WebRTC (WHEP), with low-latency HLS as a fallback; it has a single quality level and stores no segments. Meeting streams always use `realtime`, and Studio streams, which Lakeview starts itself, may. Any other stream from an encoder uses `normal`. The tier also changes how much capacity a stream reserves.
  *
  * | |
  * |---|
@@ -1374,12 +1505,12 @@ export interface LiveStreamCredential {
 export type LiveStreamLatencyTier = "normal" | "realtime";
 
 /**
- * What sends the feed of an encoder Live Stream, given when it is reserved. Only Shorelive may say `studio`, and only a Studio stream may use the `realtime` tier: customers' own encoders stay on HLS.
+ * What sends the feed of an encoder Live Stream, given when it is reserved. A reserve through the API may not say `studio`, and only a Studio stream may use the `realtime` tier: customers' own encoders stay on HLS.
  *
  * | |
  * |---|
  * | `encoder` <br/> Your own encoder, such as OBS. The default. |
- * | `studio` <br/> Shorelive Studio's server-side picture, which Shorelive sends in. |
+ * | `studio` <br/> The Studio's server-side picture, which Lakeview starts itself. |
  */
 export type LiveStreamReserveSource = "encoder" | "studio";
 
@@ -1444,7 +1575,7 @@ export interface LiveStream {
    * Whether the stream is kept as a Video when it ends. A `normal` stream keeps every
    * segment as it runs and archives them into the Video; a `realtime` meeting stream
    * gets its Video from the meeting recording instead. With it off, no Video is made.
-   * It is always off for a Shorelive Studio stream, whose replay Shorelive uploads from
+   * It is always off for a Studio stream, whose replay the Live section uploads from
    * the Studio's own recording, so `video_url` stays null.
    */
   dvrMode: boolean;
@@ -1461,7 +1592,7 @@ export interface LiveStream {
   /**
    * How far behind the source viewers are. `normal` plays over HLS, about 15 to 20
    * seconds behind. `realtime` plays over WebRTC, about 2 to 4 seconds behind, and is
-   * only available on meeting streams and Shorelive Studio streams.
+   * only available on meeting streams and Studio streams.
    *
    * | |
    * |---|
@@ -1477,7 +1608,7 @@ export interface LiveStream {
   /**
    * How many people are watching now: the viewing sessions whose player signalled in
    * the last two minutes, so it trails a join or a leave by up to two minutes. Your own
-   * green room monitor is not counted. Null unless the stream is `live`.
+   * preview is not counted. Null unless the stream is `live`.
    */
   viewers: number | null;
   /**
@@ -1564,6 +1695,9 @@ export type MeetingBridgeLayout = "speaker" | "gallery";
  * | `hide` <br/> Only the shared screen is shown. |
  */
 export type MeetingBridgeScreenShare = "overlap" | "beside" | "hide";
+
+/** How the bot that joins the call films it. Speaker shows whoever is talking; Gallery shows everyone in a grid. It is fixed when the stream is booked and cannot change while live. The values match Lakeview's `layout` field. */
+export type MeetingLayout = "speaker" | "gallery";
 
 export type MeetingStart = "now" | "scheduled";
 
@@ -1954,34 +2088,40 @@ export interface RequestCaptionTranslationParams {
   force?: boolean;
 }
 
+export interface RescheduleLiveEventParams {
+  /** The new start, in the future, as an ISO 8601 time. */
+  scheduledStartAt: string;
+  /** The time zone the event's page shows its times in. The event keeps its own when left out. */
+  timezone?: string;
+}
+
 /**
  * Reserves a live stream that you send from your own encoder. The stream belongs to the
- * User making the call. `latency_tier` can only be `normal` here, unless Shorelive reserves the
- * stream for its Studio: `realtime` is for meeting streams and Studio streams only.
+ * User making the call. `latency_tier` can only be `normal` here: `realtime` is for meeting streams
+ * and Studio streams, which Lakeview starts itself.
  */
 export interface ReserveLiveStreamParams {
   /** The stream's name, shown on its watch page. At most 255 characters. */
   title: string;
   /**
    * Whether the stream is kept as a Video when it ends. Defaults to true. With it off, no
-   * Video is made. A Shorelive Studio stream (`source: studio`) must send `false`: its
-   * replay is made from the Studio's own recording.
+   * Video is made.
    */
   dvrMode?: boolean;
   /**
-   * What sends the feed. `encoder`, the default, is your own encoder. `studio` is
-   * Shorelive Studio, and only Shorelive may send it.
+   * What sends the feed. `encoder`, the default, is your own encoder. `studio` is refused:
+   * Studio streams start from the Studio, not through the API.
    *
    * | |
    * |---|
    * | `encoder` <br/> Your own encoder, such as OBS. The default. |
-   * | `studio` <br/> Shorelive Studio's server-side picture, which Shorelive sends in. |
+   * | `studio` <br/> The Studio's server-side picture, which Lakeview starts itself. |
    */
   source?: LiveStreamReserveSource;
   /**
    * How far behind the source viewers are. `normal`, the default, is HLS, about 15 to 20
    * seconds behind, and the only tier your own encoder may use. `realtime` is WebRTC,
-   * about 2 to 4 seconds behind, and only for Shorelive Studio streams (`source: studio`).
+   * about 2 to 4 seconds behind, and only for meeting and Studio streams.
    */
   latencyTier?: "normal";
   /**
@@ -2044,6 +2184,9 @@ export interface RetranscribeParams {
   /** The spoken language, as a tag such as `sq`. Leave it out to let the provider detect it. */
   language?: "af" | "ar" | "az" | "be" | "bg" | "bs" | "ca" | "cs" | "cy" | "da" | "de" | "el" | "en" | "es" | "et" | "fa" | "fi" | "fr" | "gl" | "he" | "hi" | "hr" | "hu" | "hy" | "id" | "is" | "it" | "ja" | "kk" | "kn" | "ko" | "lt" | "lv" | "mi" | "mk" | "mr" | "ms" | "ne" | "nl" | "no" | "pl" | "pt" | "ro" | "ru" | "sk" | "sl" | "sr" | "sv" | "sw" | "ta" | "th" | "tl" | "tr" | "uk" | "ur" | "vi" | "zh" | null;
 }
+
+/** Where the bot puts the call's camera video while someone shares their screen: over the shared screen, beside it, or nowhere. It is fixed when the stream is booked and cannot change while live. The values match Lakeview's `screen_share` field. */
+export type ScreenShareLayout = "overlap" | "beside" | "hide";
 
 export interface ScreeningPlayback {
   id: string;
@@ -2113,6 +2256,55 @@ export interface StorageSyncStatus {
   syncedAt: string | null;
 }
 
+export interface StoreLiveEventParams {
+  /**
+   * How the event goes live: `encoder` for your own encoder (such as OBS), `meeting` for a
+   * meeting the Meeting Bot joins, `studio` for the Studio in the browser, or `video` for
+   * a ready Video played at the start time.
+   */
+  source: BroadcastSource;
+  /** The event's name, shown on its page. */
+  title: string;
+  /** When the event starts, in the future, as an ISO 8601 time. */
+  scheduledStartAt: string;
+  /** The time zone the event's page shows its times in. UTC when left out. */
+  timezone?: string;
+  /** For a `meeting` event: the meeting link the Meeting Bot joins. */
+  meetingUrl?: string;
+  /**
+   * For a `meeting` event: `speaker` shows whoever talks, `gallery` shows everyone. `speaker`
+   * when left out.
+   */
+  layout?: MeetingLayout;
+  /** For a `meeting` event: where a shared screen goes, `overlap`, `beside` or `hide`. */
+  screenShare?: ScreenShareLayout;
+  /** For a `meeting` event: whether the meeting is held in English. True when left out. */
+  inEnglish?: boolean;
+  /**
+   * For an `encoder` event: whether the stream lands in your library as a Video when it ends.
+   * True when left out.
+   */
+  keepRecording?: boolean;
+  /** For a `video` event: the ready Video played at the start time. */
+  videoId?: string;
+  /** For a `video` event: the label that tells viewers it was recorded earlier. */
+  prerecordedLabel?: string;
+  /**
+   * The values of your Team's custom fields, by field key, checked against the Team's
+   * default field schema as the app's form checks them. A field the schema marks
+   * required must be given. Not for a `video` event.
+   */
+  customFields?: Record<string, unknown>;
+}
+
+export interface StudioGuestLink {
+  id: string;
+  /** The address to send the guest. It opens in a browser with no account and lets the guest join backstage. */
+  url: string;
+  /** When the link stops working: a day after the event's start, or a day after the link was made when that is later. Moving the event moves this too. */
+  expiresAt: string | null;
+}
+
 export interface Tag {
   id: string;
   /** The Team this belongs to. */
@@ -2176,7 +2368,7 @@ export interface TeamUsage {
   meters: {
     /** The Meter's name in words, as the dashboard shows it. */
     label: string;
-    /** The Meter: `storage_bytes`, `processing_seconds`, `semantic_queries`, `live_transcode_minutes` when your Plan includes live streaming, or `delivery_bytes`, the video sent to your viewers this billing period, which no Plan limits. */
+    /** The Meter: `storage_bytes`, `processing_seconds`, `semantic_queries`, `live_transcode_minutes` when your Plan includes live streaming, `studio_seconds` (Studio time, which also counts in live streaming) when it does too, or `delivery_bytes`, the video sent to your viewers this billing period, which no Plan limits. */
     meter: string;
     /** The unit of `used` and `cap`: `bytes`, `seconds`, `count`, or `centi-weighted-minutes` for live streaming, which is hundredths of a connected minute, so 1000 is 10 minutes of live, whatever kind of stream. */
     unit: string;
@@ -2228,6 +2420,36 @@ export interface TeamUsage {
      */
     state: "off" | "under" | "warn" | "critical" | "paused";
   };
+  /**
+   * The Live plan's levels, or null on a plan without webinars. `guests_on_stage` is how
+   * many guests can be on a Studio Stage at once. `room_level` is how many people can be
+   * in a webinar's room at once before Lakeview gets in touch; nobody is turned away.
+   * `webinar_emails` counts the registration confirmations and reminders sent this
+   * calendar month (`month`, as YYYY-MM) against the plan's monthly `level`; none are
+   * held back past it. A null level means the plan sets none. Studio hours are the
+   * `studio_seconds` line in `meters`.
+   */
+  live: {
+    /** How many guests can be on a Studio Stage at once, or null for no limit. */
+    guestsOnStage: number | null;
+    /**
+     * How many people can be in a webinar's room at once before Lakeview gets in touch,
+     * or null when the plan sets no level. Nobody is turned away.
+     */
+    roomLevel: number | null;
+    /**
+     * The webinar emails (registration confirmations and reminders) sent this calendar
+     * month, against the plan's monthly level. None are held back past it.
+     */
+    webinarEmails: {
+      /** The calendar month counted, as YYYY-MM. */
+      month: string;
+      /** Webinar emails sent this month. */
+      sent: number;
+      /** The plan's monthly webinar email level, or null when the plan sets none. */
+      level: number | null;
+    };
+  } | null;
 }
 
 export interface TestAccount {
@@ -2306,6 +2528,41 @@ export interface Transcript {
     speaker: string | null;
     speakerName: string | null;
   }[];
+}
+
+export interface UpdateLiveEventParams {
+  /** The event's name, shown on its page. */
+  title?: string;
+  /** What the event is about, shown on its page. Null clears it. */
+  description?: string | null;
+  /**
+   * `open` lets anyone watch, `form` asks people to sign up with a form first, `sso` asks
+   * them to sign in with one of your Team's SSO connections. Once someone has registered,
+   * how they register can no longer change.
+   */
+  registrationMode?: "open" | "form" | "sso";
+  /** For `sso`: the codes of the SSO connections people may sign in with. */
+  ssoConnections?: string[];
+  /**
+   * The room's features to switch on or off: `chat`, `qa`, `polls`, `reactions`, `cta`
+   * (the call to action) and `qa_hold` (new questions wait for your approval). Features
+   * left out keep their setting.
+   */
+  roomFeatures?: {
+    chat?: boolean;
+    qa?: boolean;
+    polls?: boolean;
+    reactions?: boolean;
+    cta?: boolean;
+    qaHold?: boolean;
+  };
+  /**
+   * The values of your Team's custom fields, by field key, checked against the Team's
+   * default field schema as the app's form checks them. Send them all: they replace the
+   * stored values, and a field the schema marks required must be given. Left out, the
+   * stored values stay.
+   */
+  customFields?: Record<string, unknown>;
 }
 
 /**
@@ -2769,7 +3026,7 @@ export interface WebhookEndpointParams {
    * lifecycle event. `*` leaves out `operation.succeeded` and `operation.failed`: add
    * `operation.*` or name the one you want.
    */
-  subscriptions: ("*" | "video.*" | "upload.*" | "processing.*" | "livestream.*" | "screening.*" | "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "operation.*" | "operation.succeeded" | "operation.failed")[];
+  subscriptions: ("*" | "video.*" | "upload.*" | "processing.*" | "livestream.*" | "screening.*" | "live_event.*" | "registration.*" | "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created" | "operation.*" | "operation.succeeded" | "operation.failed")[];
   /** `active` to send events here, `disabled` to stop. Defaults to `active`. */
   status?: WebhookEndpointStatus;
 }

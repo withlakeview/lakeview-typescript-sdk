@@ -294,6 +294,19 @@ function queryOf(operation) {
   return entries;
 }
 
+// An answer that comes in several forms, each with `data` (an event created
+// with or without `meta`), is read as one object: a key that only some forms
+// have is optional.
+function oneAnswer(schema) {
+  const forms = schema?.anyOf;
+  if (!forms?.every((form) => form.type === 'object' && form.properties?.data)) return schema;
+  return {
+    type: 'object',
+    properties: Object.assign({}, ...forms.map((form) => form.properties)),
+    required: forms.map((form) => form.required ?? []).reduce((kept, required) => kept.filter((key) => required.includes(key))),
+  };
+}
+
 for (const [path, item] of Object.entries(spec.paths)) {
   for (const [method, operation] of Object.entries(item)) {
     if (!operation?.operationId) continue;
@@ -303,7 +316,7 @@ for (const [path, item] of Object.entries(spec.paths)) {
 
     const success = Object.entries(operation.responses)
       .filter(([status]) => status.startsWith('2'))
-      .map(([status, response]) => ({ status, schema: Object.values(response.content ?? {})[0]?.schema ?? null }));
+      .map(([status, response]) => ({ status, schema: oneAnswer(Object.values(response.content ?? {})[0]?.schema ?? null) }));
     // A write that also answers 200 with only `meta` is its dry run; the plain call reads the answer with `data`.
     const answer = success.find((entry) => entry.schema?.properties?.data) ?? success.find((entry) => entry.schema) ?? success[0];
     const schema = answer.schema;
