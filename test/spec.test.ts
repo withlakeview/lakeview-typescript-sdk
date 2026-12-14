@@ -15,7 +15,7 @@ const names: { operation_id: string; http_method: string; path: string; resource
 );
 const lakeview = new Lakeview() as unknown as Record<string, Record<string, unknown>>;
 
-test('src/generated is what the spec and names.json produce', () => {
+test('src/generated is what api.json and package.json produce', () => {
   execFileSync(process.execPath, [join(root, 'scripts/generate.mjs'), '--check'], { stdio: 'pipe' });
 });
 
