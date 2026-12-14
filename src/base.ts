@@ -1,10 +1,10 @@
-import { ListPagingError, MissingFieldError } from './errors.ts';
+import { LakeviewError } from './errors.ts';
 import { INCLUDED, SHAPES } from './generated/ops.ts';
-import { traced, type ApiResponse, type Http, type RequestOptions } from './http.ts';
+import type { ApiResponse, Http, RequestOptions } from './http.ts';
 import { List } from './list.ts';
 import { isObject, pathSegment, queryPairs, Wire, type OperationSpec } from './wire.ts';
 
-export const wire = new Wire(SHAPES, INCLUDED);
+const wire = new Wire(SHAPES, INCLUDED);
 
 /**
  * How many times in all a page-numbered list is read from page 1, first read
@@ -22,63 +22,45 @@ export class ResourceBase {
     this.http = http;
   }
 
-  /** Sends one operation and returns the raw answer. `extra` adds query pairs and headers the operation's spec does not name. */
-  protected async send(
-    spec: OperationSpec,
-    ids: string[],
-    params: Params,
-    options: RequestOptions | undefined,
-    extra: { query?: [string, string][]; headers?: Record<string, string> } = {},
-  ): Promise<ApiResponse> {
+  async #send(spec: OperationSpec, ids: string[], params: Params, options: RequestOptions | undefined, paging: [string, string][] = []): Promise<ApiResponse> {
     let next = 0;
     const path = spec.path.replace(/\{\w+\}/g, () => pathSegment(ids[next++] ?? ''));
-    const request = { method: spec.method, path, query: extra.query ?? [], headers: extra.headers } as Parameters<Http['send']>[0];
+    const request: Parameters<Http['send']>[0] = { method: spec.method, path, query: paging };
+    if (spec.dryRun) request.headers = { Prefer: 'dry-run' };
     if (typeof FormData !== 'undefined' && params instanceof FormData) {
       request.form = params;
     } else if (params) {
-      request.query = [...queryPairs(spec, params as Record<string, unknown>), ...(extra.query ?? [])];
+      request.query = [...queryPairs(spec, params as Record<string, unknown>), ...paging];
       if (spec.body !== undefined && spec.body !== 'multipart') request.json = wire.write(spec.body, params);
     }
     return this.http.send(request, options);
   }
 
+  /** For an operation that answers with no content. */
   protected async sendNone(spec: OperationSpec, ids: string[], params: Params, options?: RequestOptions): Promise<void> {
-    await this.send(spec, ids, params, options);
+    await this.#send(spec, ids, params, options);
   }
 
-  /** For an operation that answers with one resource or one document. */
+  /** For an operation that answers with one resource. */
   protected async sendOne<T>(spec: OperationSpec, ids: string[], params: Params, options?: RequestOptions): Promise<T> {
-    return this.readOne<T>(spec, await this.send(spec, ids, params, options));
-  }
-
-  protected readOne<T>(spec: OperationSpec, { status, body }: ApiResponse): T {
+    const { status, body } = await this.#send(spec, ids, params, options);
     const document = isObject(body) ? body : {};
-    if (spec.result === 'document') return wire.read(spec.shape ?? null, document, status) as T;
-    const meta = spec.meta && document.meta != null ? { meta: wire.read(spec.meta, document.meta, status) } : {};
-    if (spec.result === 'listWithMeta') return { data: this.readMany(spec, status, document), ...meta } as T;
-    return { ...(wire.resource(spec.model!, document.data, document.included, status) as object), ...meta } as T;
-  }
-
-  protected readMany<T>(spec: OperationSpec, status: number, document: Record<string, unknown>): T[] {
-    if (!Array.isArray(document.data)) throw new MissingFieldError('data', status);
-    return document.data.map((resource) => wire.resource(spec.model!, resource, document.included, status) as T);
+    return wire.resource(spec.model!, document.data, document.included, status) as T;
   }
 
   /** For an operation that answers with many resources, whichever way the API pages them. */
   protected sendList<T extends { id: string }>(spec: OperationSpec, ids: string[], params: Params, options?: RequestOptions): List<T> {
-    // Each read of the list is one call: its pages share a trace id.
-    const reader = (): PageReader<T> => {
-      const call = traced(options);
-      return async (query) => {
-        const { status, body } = await this.send(spec, ids, params ?? {}, call, { query });
-        const document = isObject(body) ? body : {};
-        return { status, items: this.readMany<T>(spec, status, document), meta: isObject(document.meta) ? document.meta : {} };
-      };
+    const page: PageReader<T> = async (paging) => {
+      const { status, body } = await this.#send(spec, ids, params ?? {}, options, paging);
+      const document = isObject(body) ? body : {};
+      if (!Array.isArray(document.data)) throw LakeviewError.missingField('data', status);
+      const items = document.data.map((resource) => wire.resource(spec.model!, resource, document.included, status) as T);
+      return { status, items, meta: isObject(document.meta) ? document.meta : {} };
     };
-    if (spec.result === 'pages') return new List(() => this.#everyPage(reader()));
-    if (spec.result === 'cursor') return new List(() => this.#everyCursorPage(reader()));
+    if (spec.result === 'pages') return new List(() => this.#everyPage(page));
+    if (spec.result === 'cursor') return new List(() => this.#everyCursorPage(page));
     return new List(async function* () {
-      yield* (await reader()([])).items;
+      yield* (await page([])).items;
     });
   }
 
@@ -116,7 +98,7 @@ export class ResourceBase {
 
       if (highestTotal !== null && total < highestTotal) {
         if (lastRead) {
-          throw new ListPagingError('The list kept getting shorter while its pages were read, so it cannot be read whole. Ask for it again later.', true);
+          throw pagingError('The list kept getting shorter while its pages were read, so it cannot be read whole. Ask for it again later.', true);
         }
         return null;
       }
@@ -124,7 +106,7 @@ export class ResourceBase {
 
       // A wrong, large `last_page` would otherwise be walked to its end through empty pages.
       if (pageItems.length === 0 && number < lastPage) {
-        throw new ListPagingError(`Page ${number} of ${lastPage} came back with no items, so the rest of the list cannot be read.`, false);
+        throw pagingError(`Page ${number} of ${lastPage} came back with no items, so the rest of the list cannot be read.`, false);
       }
       for (const item of pageItems) {
         items.delete(item.id);
@@ -132,7 +114,7 @@ export class ResourceBase {
       }
       if (number >= lastPage) return [...items.values()];
       if (number >= 2 * firstLastPage) {
-        throw new ListPagingError('The list kept growing while its pages were read, so it cannot be read whole. Ask for it again later.', true);
+        throw pagingError('The list kept growing while its pages were read, so it cannot be read whole. Ask for it again later.', true);
       }
     }
   }
@@ -144,14 +126,14 @@ export class ResourceBase {
       const { status, items, meta } = await page(query);
       yield* items;
       // Only a null here says no page follows, so the key itself must be there.
-      if (!Object.hasOwn(meta, 'next_cursor')) throw new MissingFieldError('next_cursor', status);
+      if (!Object.hasOwn(meta, 'next_cursor')) throw LakeviewError.missingField('next_cursor', status);
       const cursor = meta.next_cursor;
       if (cursor === null) return;
       if (typeof cursor !== 'string' || cursor === '') {
-        throw new ListPagingError('The server sent an empty `meta.next_cursor`, so the rest of the list cannot be read.', false);
+        throw pagingError('The server sent an empty `meta.next_cursor`, so the rest of the list cannot be read.', false);
       }
       if (followed.has(cursor)) {
-        throw new ListPagingError('The server sent a `meta.next_cursor` it had already sent, so reading on would never end.', false);
+        throw pagingError('The server sent a `meta.next_cursor` it had already sent, so reading on would never end.', false);
       }
       followed.add(cursor);
       query = [['cursor', cursor]];
@@ -161,8 +143,10 @@ export class ResourceBase {
 
 type PageReader<T> = (query: [string, string][]) => Promise<{ status: number; items: T[]; meta: Record<string, unknown> }>;
 
-export function requiredNumber(meta: Record<string, unknown>, key: string, status: number): number {
+const pagingError = (message: string, retryable: boolean): LakeviewError => new LakeviewError('list_paging', message, { retryable });
+
+function requiredNumber(meta: Record<string, unknown>, key: string, status: number): number {
   const value = meta[key];
-  if (typeof value !== 'number') throw new MissingFieldError(key, status);
+  if (typeof value !== 'number') throw LakeviewError.missingField(key, status);
   return value;
 }

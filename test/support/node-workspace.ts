@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { directory, openFile } from '../../src/node.ts';
+import { openFile } from '../../src/node.ts';
 import type { Case, Workspace } from './conformance.ts';
 
 const casesDir = join(import.meta.dirname, '../../conformance/cases');
@@ -33,7 +33,6 @@ export async function nodeWorkspace(files: Record<string, string>): Promise<Work
 
   return {
     open: (name) => openFile(join(root, 'in', name)),
-    destination: directory(join(root, 'out')),
     async written() {
       const beside = (await readdir(root)).filter((name) => name !== 'in' && name !== 'out');
       if (beside.length > 0) throw new Error(`the call wrote outside in/ and out/: ${beside.join(', ')}`);

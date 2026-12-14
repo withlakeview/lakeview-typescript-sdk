@@ -1,4 +1,4 @@
-import { InvalidArgumentError, MissingFieldError } from './errors.ts';
+import { LakeviewError } from './errors.ts';
 
 /**
  * How one wire value becomes its model and back.
@@ -21,10 +21,11 @@ export interface OperationSpec {
   /** Parameter name in the SDK to its name on the wire and how its value is written. */
   query: Record<string, [wire: string, kind: string]>;
   body?: Shape | 'multipart';
+  /** How the answer is read: `none`, `one`, `list` (every record at once), `pages` or `cursor`. */
   result: string;
   model?: string;
-  shape?: Shape;
-  meta?: Shape;
+  /** Sent with `Prefer: dry-run`: the server estimates the cost and changes nothing. */
+  dryRun?: true;
 }
 
 const ALWAYS_SENT = 1;
@@ -46,7 +47,7 @@ export class Wire {
     this.#included = included;
   }
 
-  /** Reads a wire value into its model. A field the API always sends that is absent or null throws MissingFieldError. */
+  /** Reads a wire value into its model. A field the API always sends that is absent or null throws a `missing_field` error. */
   read(shape: Shape, value: unknown, status: number): unknown {
     if (shape === null || value === null || value === undefined) return value;
     if ('r' in shape) return this.read(this.#shapes[shape.r] ?? null, value, status);
@@ -61,7 +62,7 @@ export class Wire {
     for (const [key, [flags, child]] of Object.entries(shape.o)) {
       const sent = value[key];
       if (sent === null || sent === undefined) {
-        if (flags & ALWAYS_SENT && !(flags & NULLABLE)) throw new MissingFieldError(key, status);
+        if (flags & ALWAYS_SENT && !(flags & NULLABLE)) throw LakeviewError.missingField(key, status);
         if (sent === null || flags & ALWAYS_SENT) model[camelCase(key)] = null;
       } else {
         model[camelCase(key)] = this.read(child, sent, status);
@@ -83,8 +84,8 @@ export class Wire {
   }
 
   #resource(name: string, resource: unknown, included: Map<string, Record<string, unknown>> | null, status: number): unknown {
-    if (!isObject(resource)) throw new MissingFieldError('data', status);
-    if (typeof resource.id !== 'string' && typeof resource.id !== 'number') throw new MissingFieldError('id', status);
+    if (!isObject(resource)) throw LakeviewError.missingField('data', status);
+    if (typeof resource.id !== 'string' && typeof resource.id !== 'number') throw LakeviewError.missingField('id', status);
     const shape = this.#shapes[name] ?? null;
     const attributes = this.read(shape, resource.attributes ?? {}, status);
     const model: Record<string, unknown> = { id: String(resource.id), ...(isObject(attributes) ? attributes : {}) };
@@ -162,7 +163,7 @@ export class Wire {
  */
 export function pathSegment(text: string): string {
   if (text === '' || text === '.' || text === '..') {
-    throw new InvalidArgumentError(`"${text}" cannot be used as an id in a request path.`);
+    throw new LakeviewError('invalid_argument', `"${text}" cannot be used as an id in a request path.`);
   }
   return encodeURIComponent(text).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 }
@@ -186,8 +187,6 @@ export function queryPairs(spec: OperationSpec, params: Record<string, unknown>)
           pairs.push([name, String(fieldValue)]);
         }
       }
-    } else if (kind === 'csv') {
-      if (Array.isArray(value) && value.length > 0) pairs.push([wire, value.join(',')]);
     } else if (kind === 'rep') {
       if (Array.isArray(value)) for (const item of value) pairs.push([wire, String(item)]);
     } else if (kind === 'true') {

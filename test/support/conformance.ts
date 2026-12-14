@@ -1,13 +1,10 @@
 // Plays one hub conformance case against the SDK. conformance/README.md
 // defines the format; this file is the runner it asks every SDK to have.
 import {
-  ApiError,
   Lakeview,
   LakeviewError,
   verifyWebhookSignature,
   type AddLiveEventRegistrationParams,
-  type ExportDestination,
-  type ExportProgress,
   type UploadProgress,
   type UploadSource,
 } from '../../src/index.ts';
@@ -44,10 +41,9 @@ export interface Case {
   };
 }
 
-/** The folder a case runs in: `in/` holds its files, `out/` receives a download. */
+/** The folder a case runs in: `in/` holds its files. */
 export interface Workspace {
   open(name: string): Promise<UploadSource>;
-  destination: ExportDestination;
   /** Every file under `out/`, path to content. Also fails when anything was written beside `in/` and `out/`. */
   written(): Promise<Record<string, string>>;
   remove(): Promise<void>;
@@ -170,10 +166,6 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
     events.push({ bytes_uploaded: progress.bytesUploaded, total_bytes: progress.totalBytes, parts_completed: progress.partsCompleted, total_parts: progress.totalParts });
     return events.length !== pauseAfter;
   };
-  const onExport = (progress: ExportProgress): boolean => {
-    events.push({ objects_completed: progress.objectsCompleted, total_objects: progress.totalObjects, bytes_downloaded: progress.bytesDownloaded });
-    return events.length !== pauseAfter;
-  };
   const defined = (values: Record<string, unknown>): Record<string, unknown> =>
     Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
   const ids = async (list: AsyncIterable<{ id: string }>): Promise<{ ids: string[] }> => {
@@ -186,8 +178,6 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
     session_id: result.session.id,
     video_id: result.video?.id ?? null,
   });
-  const exported = (outcome: { downloadedKeys: string[]; paused: boolean }) => ({ downloaded_keys: outcome.downloadedKeys, paused: outcome.paused });
-  const waitOptions = defined({ maxPolls: args.max_polls });
 
   switch (name) {
     case 'videos.get':
@@ -200,10 +190,6 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
       return ids(lakeview.videos.list());
     case 'stats.dailyRows':
       return ids(lakeview.stats.dailyRows());
-    case 'operations.wait': {
-      const operation = await lakeview.operations.wait(args.operation_id as string, waitOptions);
-      return { id: operation.id, status: operation.status };
-    }
     case 'uploads.start':
       return uploaded(
         await lakeview.uploads.start(
@@ -223,14 +209,6 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
           await workspace.open(args.file as string),
           defined({ onProgress: wantsProgress ? onUpload : undefined }),
         ),
-      );
-    case 'exports.video':
-      return exported(
-        await lakeview.exports.video(args.video_id as string, workspace.destination, defined({ tiers: args.tiers, onProgress: wantsProgress ? onExport : undefined })),
-      );
-    case 'exports.library':
-      return exported(
-        await lakeview.exports.library(workspace.destination, { ...defined({ tiers: args.tiers, onProgress: wantsProgress ? onExport : undefined }), ...waitOptions }),
       );
     case 'liveEvents.list':
       return ids(lakeview.liveEvents.list());
@@ -266,12 +244,6 @@ function errorValues(error: LakeviewError): Record<string, unknown> {
     retry_after_seconds: values.retryAfterSeconds,
     docs_url: values.docsUrl,
     field: values.field,
-    operation_id: values.operationId,
-    operation_type: values.operationType,
-    last_status: values.lastStatus,
-    max_polls: values.maxPolls,
-    error_class: values.errorClass,
-    error_reason: values.errorReason,
   };
 }
 
@@ -304,9 +276,6 @@ export async function runCase(kase: Case, makeWorkspace: (files: Record<string, 
         const actual = errorValues(error);
         for (const [key, expected] of Object.entries(kase.expect.error)) {
           if (!same(actual[key] ?? null, expected)) problems.push(`error ${key} is ${show(actual[key] ?? null)}, expected ${show(expected)}`);
-        }
-        if (error instanceof ApiError !== Object.hasOwn(kase.expect.error, 'code') && Object.hasOwn(kase.expect.error, 'code')) {
-          problems.push('an API error must be an ApiError');
         }
       }
     } else if (error !== undefined) {
