@@ -242,6 +242,16 @@ test('a call that is no dry run sends no Prefer header', async () => {
   assert.equal(sent[0]!.headers.get('Prefer'), null);
 });
 
+test('a write that answers with many is sent once, when it is called', async () => {
+  const translation = { id: 'ct-1', type: 'caption-translations', attributes: { language: 'de', status: 'queued', detail: null } };
+  const { lakeview, sent } = fakeClient([json({ data: [translation] }, 202)]);
+  const pending = lakeview.videos.requestCaptionTranslations('vid-1', { targetLanguages: ['de'] });
+  assert.ok(pending instanceof Promise);
+  assert.deepEqual(await pending, [{ id: 'ct-1', language: 'de', status: 'queued', detail: null }]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.method, 'POST');
+});
+
 test('a caption file goes up as the multipart form the caller built', async () => {
   const { lakeview, sent } = fakeClient([json({ data: { id: 'as-1', type: 'assets', attributes: {} } }, 201)]);
   const form = new FormData();

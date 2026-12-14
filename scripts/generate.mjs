@@ -306,8 +306,10 @@ for (const resource of resourceNames) {
     }
     args.push('options?: RequestOptions');
 
-    const call = { none: 'sendNone', one: 'sendOne', list: 'sendList', pages: 'sendList', cursor: 'sendList' }[operation.result.kind];
-    const returns = call === 'sendList' ? operation.result.type : `Promise<${operation.result.type}>`;
+    // A List sends nothing until it is read and asks again on each read, which suits only a GET: a write that answers with many is sent at once.
+    const write = operation.method !== 'GET' && operation.result.kind !== 'none' && operation.result.kind !== 'one';
+    const call = write ? 'sendMany' : { none: 'sendNone', one: 'sendOne', list: 'sendList', pages: 'sendList', cursor: 'sendList' }[operation.result.kind];
+    const returns = write ? `Promise<M.${operation.result.model}[]>` : call === 'sendList' ? operation.result.type : `Promise<${operation.result.type}>`;
     resources += doc(operation.summary, '  ');
     resources += `  ${name}(${args.join(', ')}): ${returns} {\n`;
     resources += `    return this.${call}(OPS.${operation.key}, [${operation.pathParams.join(', ')}], ${paramsType ? 'params' : 'undefined'}, options);\n  }\n\n`;

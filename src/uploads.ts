@@ -51,7 +51,7 @@ export interface UploadResult {
   session: UploadSession;
   /** Null only when `onProgress` paused the upload. */
   video: Video | null;
-  /** False when `onProgress` paused the upload before its last part. */
+  /** False when `onProgress` paused the upload: it is not finished, and `resume()` finishes it. */
   complete: boolean;
 }
 

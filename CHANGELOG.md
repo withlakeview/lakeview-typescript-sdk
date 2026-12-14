@@ -15,11 +15,12 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 - BREAKING: the `include` parameter is gone from `videos.get()` and the other reads, until the API's spec describes it.
 - BREAKING: `folders.topLevel()` and `folders.inside()` are gone: pass `parentId` to `folders.list()`. `tags` and `customFieldsMissing` of `videos.list()` are one comma-separated string, as the API takes them.
 - BREAKING: answers follow version 0.6.0 of the API's spec, where every answer is one resource or a list of one type. `capabilities.list()` returns one `Capability` with `actions`, `plan` and `testAccount`; `search.query()` returns a `Search` with `moments`; a Live Event's stream key is in `ingest`, not `meta.ingest`; a dry run returns a `CostEstimate` (was `OperationCost`); an Export and an Import are an `ExportOperation` and an `ImportOperation`.
+- BREAKING: `videos.requestCaptionTranslations()` returns a promise of an array of Caption Translations, as the API answers.
 - The generated calls an upload is made of are public: `uploads.createSession()`, `uploads.resumeSession()`, `uploads.finalize()`, `audioTracks.createUpload()` and `audioTracks.finalizeUpload()`. `uploads.start()`, `uploads.resume()` and `audioTracks.upload()` still send the parts for you.
 - A Video has `availableActions`: the actions it can take now, each named by the `id` of a capability. It is read from the Video's own `meta`, which the API always sends; an answer without it throws a `missing_field` error.
 - A Folder from `folders.list()` or `folders.get()` has `videosCount`, the Videos directly in it. A Folder from a write or an include has none.
 - Breaking: every id is a `string`, as the API now writes it. `teamId`, the `id` of `createdBy`, a transcript segment's `id`, and `folderId`, `parentId` and `fieldSchemaId` in an answer were `number`.
-- Breaking: an id is passed as a `string`. `folderId`, `parentId` and `fieldSchemaId` in a request, a Folder's id in a path, `folders.inside()` and an upload's `folderId` no longer take a `number`, and a string of digits is sent as the text it is.
+- Breaking: an id is passed as a `string`. `folderId`, `parentId` and `fieldSchemaId` in a request, a Folder's id in a path and an upload's `folderId` no longer take a `number`, and a string of digits is sent as the text it is.
 - An empty map is no longer read from `[]`: the API writes `{}`.
 - Fixed: `search.query` is typed for an answer that has results. `data` is the list of Search Moments, `count` is a number and `indexStatus` is `"available"`; before, the type described only the answer of an empty index (`data: string[]`, `count: 0`).
 

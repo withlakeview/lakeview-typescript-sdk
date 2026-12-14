@@ -58,7 +58,7 @@ These snippets use the `lakeview` client from the quick start. `videoId` is the 
 
 ### List videos
 
-A list asks for more pages as you loop over it. `toArray()` returns every item at once.
+A list method returns a `List`: loop over it, or call `toArray()` for every item at once. It reads every page for you.
 
 ```ts
 for await (const video of lakeview.videos.list()) {
@@ -189,7 +189,7 @@ A delivery sent twice passes both times, so ignore an event you have already han
 
 ### Everything else
 
-Folders, search, screenings, imports, stats and captions work the same way. Each is a property of the client, and your editor shows every method with its documentation.
+Folders, search, screenings, imports and stats work the same way. Each is a property of the client, and your editor shows every method with its documentation.
 
 ## Good to know
 

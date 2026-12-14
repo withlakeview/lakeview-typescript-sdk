@@ -64,6 +64,11 @@ export class ResourceBase {
     });
   }
 
+  /** For a write that answers with many resources: sent once, when it is called. */
+  protected sendMany<T extends { id: string }>(spec: OperationSpec, ids: string[], params: Params, options?: RequestOptions): Promise<T[]> {
+    return this.sendList<T>(spec, ids, params, options).toArray();
+  }
+
   /**
    * Pages are counted by position, so an item deleted between two requests
    * moves a later item onto a page already read, where it is never seen. So

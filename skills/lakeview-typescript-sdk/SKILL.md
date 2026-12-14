@@ -153,7 +153,7 @@ await lakeview.videos.reprocess(videoId, { idempotencyKey: `reprocess-${videoId}
 
 ## Lists and pagination
 
-List methods return a `List<T>`: an async iterable that asks for the next page as you loop. `toArray()` reads every item. Nothing is requested until the first item is asked for.
+List methods return a `List<T>`: an async iterable that reads every page for you. `toArray()` reads every item. A cursor list (`stats.dailyRows`, `stats.liveRows`, `stats.viewers`) asks for its next page as you loop; a page-numbered list (`videos.list` and the rest) is read to its end before the first item is handed out. Nothing is requested until the first item is asked for.
 
 ```ts
 for await (const video of lakeview.videos.list({ folderId: '7', tags: 'onboarding' })) {
@@ -162,7 +162,7 @@ for await (const video of lakeview.videos.list({ folderId: '7', tags: 'onboardin
 const folders = await lakeview.folders.list({ parentId: null }).toArray();
 ```
 
-`videos.list` takes `folderId` (`null` for videos in no folder), `includeSubfolders`, `tags`, `customFieldsMissing`, `notMatchingFields`, `search`, `status`, `origin` and `customFields`. `tags` and `customFieldsMissing` are one string; separate several values with commas. There is no call for a single page: a list is always read to its end, so stop the loop when you have enough. A page-numbered list that shrinks while it is read is read again from the start, so nothing is handed out before the last page is in; if it keeps changing you get a retryable `list_paging` error.
+`videos.list` takes `folderId` (`null` for videos in no folder), `includeSubfolders`, `tags`, `customFieldsMissing`, `notMatchingFields`, `search`, `status`, `origin` and `customFields`. `tags` and `customFieldsMissing` are one string; separate several values with commas. There is no call for a single page: narrow a long list with its filters. The one write that answers with many, `videos.requestCaptionTranslations`, is sent when called and returns a promise of an array. A page-numbered list that shrinks while it is read is read again from the start, so nothing is handed out before the last page is in; if it keeps changing you get a retryable `list_paging` error.
 
 ## Webhook verification
 
@@ -182,7 +182,7 @@ export async function handle(request: Request, secret: string): Promise<Response
 
 When your framework hands you the raw body another way, use `verifyWebhookSignature(body, signatureHeader, secrets)` (returns a `Promise<boolean>`). Both accept a list of secrets: pass `[newSecret, oldSecret]` while rotating, because deliveries queued before the rotation carry the old signature. The signature covers only the body, so a delivery sent twice passes twice: make the handler ignore an event it has already handled.
 
-Manage endpoints with `webhookEndpoints.create({ url, subscriptions })` (the answer is the only one with the signing secret), `get`, `list`, `update` (send the full state), `rotateSecret`, `delete`, `deadLetters`, `replayDeadLetter` and `deliveryAttempts`. `subscriptions` take events such as `video.created` or a family such as `video.*`; the `WebhookSubscription` type lists them all.
+Manage endpoints with `webhookEndpoints.create({ url, subscriptions })` (only this answer and that of `rotateSecret` have the signing secret), `get`, `list`, `update` (send the full state), `rotateSecret`, `delete`, `deadLetters`, `replayDeadLetter` and `deliveryAttempts`. `subscriptions` take events such as `video.created` or a family such as `video.*`; the `WebhookSubscription` type lists them all.
 
 ## Quick reference
 
@@ -204,7 +204,7 @@ console.log(video.title, link.url, playback, folder.id, found.moments.length, ro
 - `folders`: `list` (`{ parentId }`: `null` for the top level, an id for the Folders inside one), `get`, `create`, `update`, `move`, `delete`, `shareLinks`, `createShareLink`, `revokeShareLink`.
 - `liveStreams`: `reserve`, `meeting`, `get`, `list`, `goLive`, `end`, `playback`, `hostPreviewGrant`, `updateScheduledStart`, `updateCustomFields`, `linkRecording`, `markNoRecording`, `restreamDestinations`, `addRestreamDestination`, `changeRestreamDestination`, `removeRestreamDestination`.
 - `liveEvents` (webinars): `list`, `get`, `create` (an `encoder` event's `ingest.streamKey` is shown only here; `ingest` is `null` on every other answer), `update`, `reschedule`, `cancel`, `registrations`, `createRegistration` (`notify: false` sends no email), `getRegistration`, `deleteRegistration`, `createGuestLink`, `revokeGuestLink`.
-- `screenings`: `create`, `list`, `get`, `update`, `cancel`, `playback`, `hlsLinks`, `createHlsLink`, `revokeHlsLink`.
+- `screenings`: `create`, `list`, `get`, `update`, `cancel`, `playback`, `hlsLinks`, `createHlsLink`.
 - `exports`: `manifestForVideo(videoId, params)` returns an `ExportManifest`; `create(params)` starts an Export of the whole library and `get(exportId)` reads it, with its `manifest` once it has `succeeded`. A manifest's `objects` each have a `key` and a short-lived `url`: download them with `fetch`. The SDK has no downloader.
 - `stats`: `dailyRows`, `liveRows`, `viewers` (cursor-paged `List`s), `totals(videoId)`.
 - `team`: `usage`, `storage`, `embedOrigins`, `addEmbedOrigin`, `removeEmbedOrigin`, `overageBudget`, `updateOverageBudgetCents`.

@@ -1058,8 +1058,8 @@ export class VideosOperations extends ResourceBase {
    * `would_cross_budget` says whether the spend would pass your budget. A refusal carries the
    * same estimate in the error document's `meta.cost`.
    */
-  requestCaptionTranslations(videoId: string, params: M.RequestCaptionTranslationParams, options?: RequestOptions): List<M.CaptionTranslation> {
-    return this.sendList(OPS.videosCaptionTranslationsStore, [videoId], params, options);
+  requestCaptionTranslations(videoId: string, params: M.RequestCaptionTranslationParams, options?: RequestOptions): Promise<M.CaptionTranslation[]> {
+    return this.sendMany(OPS.videosCaptionTranslationsStore, [videoId], params, options);
   }
 
   /** What `requestCaptionTranslations()` with the same arguments would cost. Nothing is changed. */
