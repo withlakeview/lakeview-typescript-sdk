@@ -4,8 +4,8 @@ TypeScript SDK for Lakeview's `/api/v1`. It has no runtime dependencies: built-i
 
 ## Layout
 
-- `openapi/v1.json`, `names.json`, `conformance/`: copies from the SDKs' shared hub. Never edit them here. A case or a name that looks wrong is reported to the hub; the copy is refreshed from the hub with its `sync.sh`.
-- `scripts/generate.mjs` writes `src/generated/` (model types, wire shapes, one method per operation) from the spec and `names.json`, and the version the SDK names itself with from `package.json`. Never edit `src/generated/` by hand; change the generator and run `npm run generate`.
+- `openapi/v1.json`, `names.json`, `api.json`, `conformance/`, `scripts/signoff-after-push.sh`, `scripts/within.sh`: copies from the SDKs' shared hub. Never edit them here. A case or a name that looks wrong is reported to the hub; the copy is refreshed from the hub with its `sync.sh`.
+- `scripts/generate.mjs` writes `src/generated/` (model types, wire shapes, one method per operation) from `api.json`, which is the hub's reading of the spec and `names.json`. The generator only prints TypeScript: a question about what the spec means is answered in the hub. It takes the version the SDK names itself with from `package.json`. Never edit `src/generated/` by hand; change the generator and run `npm run generate`.
 - Hand-written: `src/http.ts` (retries, idempotency keys, trace ids, storage requests), `src/base.ts` (reading answers, paging), `src/errors.ts`, `src/operations.ts` (waiting), `src/uploads.ts`, `src/exports.ts`, `src/webhooks.ts`, `src/resources.ts` (the methods `names.json` lists under `also`).
 - `test/support/conformance.ts` is the runner for the hub's cases. `test/conformance.test.ts` runs them on Node; `scripts/runtimes.sh` runs every test on Node 22, the oldest Node supported, and the cases on Bun, Deno and the Workers runtime.
 
