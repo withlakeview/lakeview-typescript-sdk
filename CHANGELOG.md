@@ -2,6 +2,10 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Fixed: `search.query` is typed for an answer that has results. `data` is the list of Search Moments, `count` is a number and `indexStatus` is `"available"`; before, the type described only the answer of an empty index (`data: string[]`, `count: 0`).
+
 ## [0.2.0] - 2026-12-13
 
 - `liveEvents`: create, read, list, edit, reschedule and cancel Live Events (webinars); add, read, list and remove their registrations; make and revoke a Studio guest link. `create` returns the event; an `encoder` event also carries its server address and stream key in `meta.ingest`, in that answer only.
