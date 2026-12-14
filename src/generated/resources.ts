@@ -861,10 +861,21 @@ export class SearchOperations extends ResourceBase {
    * `index_status: unavailable` and no results, not an error.
    */
   query(params: SearchQueryParams, options?: RequestOptions): Promise<{
-    data: string[];
-    count: 0;
+    data: {
+      videoId: string;
+      videoTitle: string;
+      audioTrackId: string | null;
+      trackLabel: string | null;
+      language: string | null;
+      startSeconds: number;
+      endSeconds: number;
+      text: string;
+      score: number;
+      deepLink: string;
+    }[];
+    count: number;
     overage?: boolean;
-    indexStatus: "unavailable";
+    indexStatus: "available";
     requestId: string;
   }> {
     return this.sendOne(OPS.search, [], params, options);
