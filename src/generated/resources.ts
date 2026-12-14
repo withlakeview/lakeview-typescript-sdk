@@ -142,8 +142,17 @@ export class CapabilitiesOperations extends ResourceBase {
    * `meta.test_account` gives `expires_at`, when the account is deleted, and `claim_url`, the
    * link a person opens to keep it.
    */
-  list(options?: RequestOptions): List<M.Capability> {
-    return this.sendList(OPS.capabilitiesIndex, [], undefined, options);
+  list(options?: RequestOptions): Promise<{ data: M.Capability[]; meta: {
+      plan: {
+        webinars: boolean;
+        studio: boolean;
+      };
+      testAccount?: {
+        expiresAt: string;
+        claimUrl: string | null;
+      };
+    } }> {
+    return this.sendOne(OPS.capabilitiesIndex, [], undefined, options);
   }
 }
 

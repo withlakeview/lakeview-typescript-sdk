@@ -226,4 +226,4 @@ console.log(await fake.videos.list().toArray()); // []
 ## When this is not enough
 
 - API reference and guides: `https://withlakeview.com/docs`; machine-readable index: `https://withlakeview.com/docs/llms.txt`. The live API wins over this file on any disagreement.
-- `lakeview.capabilities.list()` returns what this token can do and which meters each operation counts against. Read it before driving an unfamiliar team.
+- `(await lakeview.capabilities.list()).data` is what this token can do and which meters each operation counts against; `meta.plan` says whether the Plan has webinars and the Studio. Read it before driving an unfamiliar team.

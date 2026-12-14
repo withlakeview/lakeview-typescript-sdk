@@ -4,6 +4,7 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## Unreleased
 
+- Breaking: `capabilities.list()` returns a promise of `{ data, meta }` in place of a list to iterate. `data` holds the capabilities; `meta.plan` says whether the Plan has webinars and the Studio, and `meta.testAccount` is there for a test account's key, with when the account is deleted and the link that keeps it.
 - Fixed: `search.query` is typed for an answer that has results. `data` is the list of Search Moments, `count` is a number and `indexStatus` is `"available"`; before, the type described only the answer of an empty index (`data: string[]`, `count: 0`).
 
 ## [0.2.0] - 2026-12-13
