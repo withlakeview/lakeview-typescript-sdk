@@ -4,6 +4,9 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## Unreleased
 
+- A Video has `availableActions`: the actions it can take now, each named by the `id` of a capability. It is read from the Video's own `meta`, which the API always sends; an answer without it throws `MissingFieldError`.
+- A Folder from `folders.list()` or `folders.get()` has `videosCount`, the Videos directly in it. A Folder from a write or an include has none.
+- The doc of `capabilities.list()` names the Video's `meta.available_actions`, read as `availableActions`.
 - Breaking: `capabilities.list()` returns a promise of `{ data, meta }` in place of a list to iterate. `data` holds the capabilities; `meta.plan` says whether the Plan has webinars and the Studio, and `meta.testAccount` is there for a test account's key, with when the account is deleted and the link that keeps it.
 - Breaking: every id is a `string`, as the API now writes it. `teamId`, the `id` of `createdBy`, a transcript segment's `id`, and `folderId`, `parentId` and `fieldSchemaId` in an answer were `number`.
 - Breaking: an id is passed as a `string`. `folderId`, `parentId` and `fieldSchemaId` in a request, a Folder's id in a path, `folders.inside()` and an upload's `folderId` no longer take a `number`, and a string of digits is sent as the text it is.

@@ -3,12 +3,12 @@ import { InvalidArgumentError, MissingFieldError } from './errors.ts';
 /**
  * How one wire value becomes its model and back.
  * - `o`: an object with known keys. Each has flags (1: the API always sends it, 2: it may be null) and the shape of its value.
- *   `j` marks a JSON:API resource, whose keys sit under `attributes`.
+ *   `j` marks a JSON:API resource, whose keys sit under `attributes`; `t` has the keys of the `meta` the resource carries itself.
  * - `l`: a list. `m`: a map whose keys are data and stay as they are. `r`: another shape, by name.
  * A null shape is a value copied as it is.
  */
 export type Shape =
-  | { o: Record<string, [flags: number, shape: Shape | null]>; j?: 1 }
+  | { o: Record<string, [flags: number, shape: Shape | null]>; j?: 1; t?: Record<string, [flags: number, shape: Shape | null]> }
   | { l: Shape }
   | { m: Shape | null }
   | { r: string }
@@ -85,8 +85,14 @@ export class Wire {
   #resource(name: string, resource: unknown, included: Map<string, Record<string, unknown>> | null, status: number): unknown {
     if (!isObject(resource)) throw new MissingFieldError('data', status);
     if (typeof resource.id !== 'string' && typeof resource.id !== 'number') throw new MissingFieldError('id', status);
-    const attributes = this.read(this.#shapes[name] ?? null, resource.attributes ?? {}, status);
+    const shape = this.#shapes[name] ?? null;
+    const attributes = this.read(shape, resource.attributes ?? {}, status);
     const model: Record<string, unknown> = { id: String(resource.id), ...(isObject(attributes) ? attributes : {}) };
+    // The resource's own `meta` (a Video's `available_actions`) is read beside the attributes.
+    if (shape && 't' in shape && shape.t) {
+      const meta = this.read({ o: shape.t }, isObject(resource.meta) ? resource.meta : {}, status);
+      if (isObject(meta)) Object.assign(model, meta);
+    }
     // Resources inside `included` keep their own relationships unread, so two that name each other cannot loop.
     if (included && isObject(resource.relationships)) {
       for (const [key, relationship] of Object.entries(resource.relationships)) {

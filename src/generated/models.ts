@@ -1004,6 +1004,8 @@ export interface Folder {
   subfolders?: Folder[];
   /** Only the Videos directly in this Folder, not in Folders inside it. Present only when the request asked for it with `include`. */
   videos?: Video[];
+  /** How many Videos are directly in this Folder. Videos in Folders inside it are not counted. */
+  videosCount?: number;
 }
 
 export interface FolderShareLink {
@@ -2840,6 +2842,8 @@ export interface Video {
   latestProcessingJob?: ProcessingJob | null;
   /** The Folder the Video is filed in. Present only when the request asked for it with `include`. */
   folder?: Folder | null;
+  /** The actions you can run on this Video in its current state, each named by the `id` of a capability from `GET /v1/capabilities`. The list checks the Video and your role in the Team. It does not check your token's abilities or the Plan's features; the capabilities list does that. */
+  availableActions: string[];
 }
 
 export interface VideoTotals {
