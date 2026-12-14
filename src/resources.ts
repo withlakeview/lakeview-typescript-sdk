@@ -80,7 +80,7 @@ export class Folders extends FoldersOperations {
   }
 
   /** The Folders directly inside one Folder. */
-  inside(parentId: number | string, options?: RequestOptions): List<Folder> {
+  inside(parentId: string, options?: RequestOptions): List<Folder> {
     return this.list({ parentId }, options);
   }
 }

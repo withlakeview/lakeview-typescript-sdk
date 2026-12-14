@@ -25,7 +25,7 @@ const manifest = (objects: { key: string; url: string }[]) =>
 const session = (id: string, purpose: string, fileSize: number) => ({
   id,
   type: 'upload-sessions',
-  attributes: { team_id: 42, created_by: null, file_name: 'voice.mp3', content_type: 'audio/mpeg', file_size: fileSize, part_size: 4, total_parts: 2, status: 'uploading', video_id: null, purpose, target_video_id: 'vid-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+  attributes: { team_id: '42', created_by: null, file_name: 'voice.mp3', content_type: 'audio/mpeg', file_size: fileSize, part_size: 4, total_parts: 2, status: 'uploading', video_id: null, purpose, target_video_id: 'vid-1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
 });
 
 test('a storage request carries no token and no trace id, and follows no redirect', async () => {
@@ -142,16 +142,6 @@ test('a file that is not audio is refused as an audio track, and a web File uplo
   const result = await lakeview.uploads.start(new File(['abc'], 'clip.mp4'));
   assert.equal(result.video?.id, 'vid-1');
   assert.equal(await (sent[1]!.body as Blob).text(), 'abc');
-});
-
-test('an upload files its Video in the Folder whose id came from an answer', async () => {
-  const { lakeview, sent } = fakeClient([
-    json({ data: session('u-1', 'video', 3), meta: { part_size: 4, total_parts: 1, presigned_urls: [{ part_number: 1, url: SIGNED }], completed_parts: [] } }, 201),
-    new Response(null, { headers: { ETag: '"e1"' } }),
-    json({ data: videoResource('vid-1', { folder_id: 12 }) }, 201),
-  ]);
-  await lakeview.uploads.start(new File(['abc'], 'clip.mp4'), { folderId: '12' });
-  assert.equal(JSON.parse(sent[2]!.body as string).folder_id, 12);
 });
 
 test('an upload names its session before the first part, and a file that cannot be read is not blamed on storage', async () => {

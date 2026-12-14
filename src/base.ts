@@ -25,7 +25,7 @@ export class ResourceBase {
   /** Sends one operation and returns the raw answer. `extra` adds query pairs and headers the operation's spec does not name. */
   protected async send(
     spec: OperationSpec,
-    ids: (string | number)[],
+    ids: string[],
     params: Params,
     options: RequestOptions | undefined,
     extra: { query?: [string, string][]; headers?: Record<string, string> } = {},
@@ -42,12 +42,12 @@ export class ResourceBase {
     return this.http.send(request, options);
   }
 
-  protected async sendNone(spec: OperationSpec, ids: (string | number)[], params: Params, options?: RequestOptions): Promise<void> {
+  protected async sendNone(spec: OperationSpec, ids: string[], params: Params, options?: RequestOptions): Promise<void> {
     await this.send(spec, ids, params, options);
   }
 
   /** For an operation that answers with one resource or one document. */
-  protected async sendOne<T>(spec: OperationSpec, ids: (string | number)[], params: Params, options?: RequestOptions): Promise<T> {
+  protected async sendOne<T>(spec: OperationSpec, ids: string[], params: Params, options?: RequestOptions): Promise<T> {
     return this.readOne<T>(spec, await this.send(spec, ids, params, options));
   }
 
@@ -65,7 +65,7 @@ export class ResourceBase {
   }
 
   /** For an operation that answers with many resources, whichever way the API pages them. */
-  protected sendList<T extends { id: string }>(spec: OperationSpec, ids: (string | number)[], params: Params, options?: RequestOptions): List<T> {
+  protected sendList<T extends { id: string }>(spec: OperationSpec, ids: string[], params: Params, options?: RequestOptions): List<T> {
     // Each read of the list is one call: its pages share a trace id.
     const reader = (): PageReader<T> => {
       const call = traced(options);

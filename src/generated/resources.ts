@@ -255,7 +255,7 @@ export class FoldersOperations extends ResourceBase {
    * Returns the Folder's share links that are still active, newest first. Revoked and expired
    * links are left out. A listed link has no `url`: it is shown only once, when created.
    */
-  shareLinks(folderId: number | string, options?: RequestOptions): List<M.FolderShareLink> {
+  shareLinks(folderId: string, options?: RequestOptions): List<M.FolderShareLink> {
     return this.sendList(OPS.foldersShareLinksIndex, [folderId], undefined, options);
   }
 
@@ -267,7 +267,7 @@ export class FoldersOperations extends ResourceBase {
    * from that moment. `expiry` is one of `1h`, `24h`, `7d`, `30d` or `none`. The response is
    * the only time the link's `url` is shown, because the server keeps only a hash of it.
    */
-  createShareLink(folderId: number | string, params: M.CreateFolderShareLinkParams, options?: RequestOptions): Promise<M.CreatedFolderShareLink> {
+  createShareLink(folderId: string, params: M.CreateFolderShareLinkParams, options?: RequestOptions): Promise<M.CreatedFolderShareLink> {
     return this.sendOne(OPS.foldersShareLinksStore, [folderId], params, options);
   }
 
@@ -317,7 +317,7 @@ export class FoldersOperations extends ResourceBase {
    * Folder's id. `include` accepts only `parent`, `subfolders` and `videos`; a nested include
    * such as `subfolders.videos` returns 422.
    */
-  get(folderId: number | string, params?: FoldersGetParams, options?: RequestOptions): Promise<M.Folder & { meta: {
+  get(folderId: string, params?: FoldersGetParams, options?: RequestOptions): Promise<M.Folder & { meta: {
       subfoldersCount: number;
       videosCount: number;
     } }> {
@@ -330,7 +330,7 @@ export class FoldersOperations extends ResourceBase {
    * The new name is normalized the same way as on create. A name another Folder in the same
    * place already has returns 422.
    */
-  update(folderId: number | string, params: M.RenameFolderParams, options?: RequestOptions): Promise<M.Folder> {
+  update(folderId: string, params: M.RenameFolderParams, options?: RequestOptions): Promise<M.Folder> {
     return this.sendOne(OPS.foldersUpdate, [folderId], params, options);
   }
 
@@ -341,7 +341,7 @@ export class FoldersOperations extends ResourceBase {
    * deleted. A moved Folder whose name is already used there gets a number added, such as
    * `drafts-2`. Returns no content.
    */
-  delete(folderId: number | string, options?: RequestOptions): Promise<void> {
+  delete(folderId: string, options?: RequestOptions): Promise<void> {
     return this.sendNone(OPS.foldersDestroy, [folderId], undefined, options);
   }
 
@@ -352,7 +352,7 @@ export class FoldersOperations extends ResourceBase {
    * top level when `parent_id` is null. Moving a Folder inside itself or one of its own
    * Folders, or next to a Folder with the same name, returns 422.
    */
-  move(folderId: number | string, params: M.MoveFolderParams, options?: RequestOptions): Promise<M.Folder> {
+  move(folderId: string, params: M.MoveFolderParams, options?: RequestOptions): Promise<M.Folder> {
     return this.sendOne(OPS.foldersParentUpdate, [folderId], params, options);
   }
 }
@@ -1615,7 +1615,7 @@ export type ExportsManifestForVideoParams = {
 };
 
 export type FoldersListParams = {
-  parentId?: number | string | null;
+  parentId?: string | null;
 };
 
 export type FoldersGetParams = {
@@ -1650,7 +1650,7 @@ export type SearchQueryParams = {
   q: string;
   videoId?: string;
   videoIds?: string[];
-  folderId?: number | string;
+  folderId?: string;
   language?: string;
   dateFrom?: string;
   dateTo?: string;
@@ -1722,7 +1722,7 @@ export type VideosExportTranscriptParams = {
 };
 
 export type VideosListParams = {
-  folderId?: number | string | null;
+  folderId?: string | null;
   /**
    * Pass `true` with a Folder id in `filter[folder_id]` to also list the Videos in
    * every Folder inside it, at any depth.

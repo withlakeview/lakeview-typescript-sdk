@@ -41,7 +41,7 @@ export interface UploadOptions {
    */
   onSession?: (session: UploadSession) => unknown;
   /** The Folder to file the Video in. */
-  folderId?: number | string;
+  folderId?: string;
   /** Stops the upload: no further part is started once it is aborted. */
   signal?: AbortSignal;
   /** Sent as `X-Trace-Id` on every API request of the upload; it must be a ULID. Without one the SDK makes a fresh ULID for it. */

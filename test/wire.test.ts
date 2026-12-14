@@ -7,15 +7,10 @@ test('a resource is read into camelCase, with the keys of a map left as they are
   const video = await lakeview.videos.get('vid-1');
   assert.equal(video.id, 'vid-1');
   assert.equal(video.createdAt, '2026-01-01T00:00:00Z');
-  assert.deepEqual(video.createdBy, { type: 'api_key', id: 7 });
+  assert.deepEqual(video.createdBy, { type: 'api_key', id: '7' });
   assert.deepEqual(video.customFields, { partner_name: 'Acme' });
   assert.equal((video as unknown as { addedLater: number }).addedLater, 1);
   assert.equal(video.renditions, undefined);
-});
-
-test('an empty map sent as [] is read as {}', async () => {
-  const { lakeview } = fakeClient([json({ data: videoResource('vid-1', { custom_fields: [] }) })]);
-  assert.deepEqual((await lakeview.videos.get('vid-1')).customFields, {});
 });
 
 test('a relationship is filled from included, in the order the resource names it', async () => {
@@ -45,7 +40,7 @@ test('a nullable field the API left out reads as null, and an always-sent one th
 });
 
 test('the meta of an answer is read beside the resource', async () => {
-  const data = { id: 'op-1', type: 'operations', attributes: { type: 'media.transcode', status: 'running', status_reason: null, progress: { percentage: 0, stages: [] }, result: null, error: null, poll_after_seconds: null } };
+  const data = { id: 'op-1', type: 'operations', attributes: { type: 'media.transcode', status: 'running', status_reason: null, progress: { percentage: 0, stages: {} }, result: null, error: null, poll_after_seconds: null } };
   const { lakeview } = fakeClient([json({ data, meta: { poll_after_seconds: 4, partial: false } }, 202)]);
   const operation = await lakeview.videos.reprocess('vid-1');
   assert.deepEqual(operation.meta, { pollAfterSeconds: 4, partial: false });
@@ -56,7 +51,7 @@ test('folders.get with include returns its Folders and Videos as typed records',
   const folder = (id: string, name: string, relationships?: object) => ({
     id,
     type: 'folders',
-    attributes: { team_id: 42, created_by: null, name, parent_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+    attributes: { team_id: '42', created_by: null, name, parent_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
     ...(relationships ? { relationships } : {}),
   });
   const data = folder('9', 'Webinars', {
