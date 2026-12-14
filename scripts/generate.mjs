@@ -66,18 +66,12 @@ const doc = (text, indent) => {
 const propertyKey = (name) => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name));
 const orNull = (type, text) => (type.nullable ? `${text} | null` : text);
 
-// A Folder or a field schema has a whole number as its id. The API writes it as
-// a number in an attribute such as `folder_id`, and as a string where it is the
-// resource's own `id`. A request takes either, so an id read from one answer
-// can be passed to the next call as it is.
-const NUMERIC_ID = 'number | string';
-
 function objectType(type, indent, extra = '', request = false) {
   const inner = `${indent}  `;
   let out = '{\n' + extra;
   for (const entry of type.fields) {
     out += doc(entry.description, inner);
-    const text = request && entry.numeric_id ? orNull(entry, NUMERIC_ID) : tsType(entry, inner);
+    const text = tsType(entry, inner);
     out += `${inner}${propertyKey(camel(entry.name))}${entry.required ? '' : '?'}: ${text};\n`;
   }
   return `${out}${indent}}`;
@@ -96,10 +90,7 @@ function notNull(type, indent) {
     case 'ref':
       return modelName(type.schema);
     case 'union': {
-      const options = type.options.map((option) => tsType(option, indent));
-      // The API sends an empty map as `[]`; the reader turns that into `{}`.
-      const hasMap = options.some((option) => option.startsWith('Record<'));
-      return [...new Set(options.filter((option) => !(hasMap && option.endsWith('[]'))))].join(' | ');
+      return [...new Set(type.options.map((option) => tsType(option, indent)))].join(' | ');
     }
     case 'string':
       return 'string';
@@ -130,7 +121,7 @@ function fieldsOf(type, request = false) {
   const fields = {};
   for (const entry of type.fields) {
     const flags = (entry.required ? 1 : 0) | (entry.nullable ? 2 : 0);
-    fields[entry.name] = [flags, request && entry.numeric_id ? { i: 1 } : shapeOf(entry)];
+    fields[entry.name] = [flags, shapeOf(entry)];
   }
   return fields;
 }
@@ -221,9 +212,7 @@ function queryOf(operation) {
       kind = 'true';
       type = 'boolean';
     } else if (parameter.null_word) {
-      type = 'number | string | null';
-    } else if (parameter.numeric_id) {
-      type = NUMERIC_ID;
+      type = 'string | null';
     }
     return { key, wire, kind, type, required: parameter.required, description: parameter.description };
   });
@@ -294,15 +283,6 @@ for (const operation of operations) {
 }
 ops += '} satisfies Record<string, OperationSpec>;\n';
 
-// Path parameters that name a resource whose id is a whole number, as the SDK spells them: `folderId`.
-const numericPathIds = new Set(
-  api.schemas
-    .filter((schema) => schema.resource)
-    .flatMap((schema) => field(schema, 'attributes').fields)
-    .filter((entry) => entry.numeric_id)
-    .map((entry) => camel(entry.name)),
-);
-
 const resourceNames = [...new Set(api.operations.map((operation) => operation.resource))].sort();
 let resources = `${header}import { ResourceBase } from '../base.ts';\nimport type { RequestOptions } from '../http.ts';\nimport type { List } from '../list.ts';\nimport type * as M from './models.ts';\nimport { OPS } from './ops.ts';\n`;
 let paramTypes = '';
@@ -316,7 +296,7 @@ for (const resource of resourceNames) {
     if (seen.has(name)) throw new Error(`${resource}.${name} is named twice; add its operations to HAND_WRITTEN`);
     seen.add(name);
 
-    const args = operation.pathParams.map((param) => `${param}: ${numericPathIds.has(param) ? 'number | string' : 'string'}`);
+    const args = operation.pathParams.map((param) => `${param}: string`);
     const hasQuery = operation.query.length > 0;
     // The SDK sends `params` either as the query or as the body, never split between the two.
     if (hasQuery && operation.body) throw new Error(`${operation.id} takes query parameters and a body`);

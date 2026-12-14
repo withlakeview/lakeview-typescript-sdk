@@ -187,7 +187,7 @@ test('filters are written the way the API reads them', async () => {
     ['filter[custom_fields.featured]', 'true'],
     ['page', '1'],
   ]);
-  await lakeview.folders.inside(12).toArray();
+  await lakeview.folders.inside('12').toArray();
   assert.deepEqual([...sent[1]!.url.searchParams], [['filter[parent_id]', '12'], ['page', '1']]);
   await lakeview.search.query({ q: 'pricing', videoIds: ['vid-1', 'vid-2'], relaxDedup: true });
   assert.deepEqual([...sent[2]!.url.searchParams], [['q', 'pricing'], ['video_ids[]', 'vid-1'], ['video_ids[]', 'vid-2'], ['relax_dedup', '1']]);
@@ -199,29 +199,6 @@ test('a body is written in the wire spelling', async () => {
   assert.deepEqual(JSON.parse(sent[0]!.body as string), { title: 'New', tags: [], custom_fields: { partner_name: 'Acme' } });
   assert.equal(sent[0]!.url.search, '');
   assert.equal(sent[0]!.headers.get('Content-Type'), 'application/json');
-});
-
-test('an id read from an answer can be passed to the next call, whether it came as a string or a number', async () => {
-  const folder = { id: '12', type: 'folders', attributes: { team_id: 42, created_by: null, name: 'Webinars', parent_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' } };
-  const { lakeview, sent } = fakeClient([
-    json({ data: folder }, 201),
-    json({ data: videoResource('vid-1', { folder_id: 12 }) }),
-    json({ data: { ...folder, id: '13' } }),
-    json({ data: folder, meta: { subfolders_count: 0, videos_count: 1 } }),
-    json({ data: [], count: 0, index_status: 'ready', request_id: 'r-1' }),
-  ]);
-  const created = await lakeview.folders.create({ name: 'Webinars' });
-  assert.equal(created.id, '12');
-  const video = await lakeview.videos.moveToFolder('vid-1', { folderId: created.id });
-  assert.deepEqual(JSON.parse(sent[1]!.body as string), { folder_id: 12 });
-  await lakeview.folders.move('13', { parentId: created.id });
-  assert.deepEqual(JSON.parse(sent[2]!.body as string), { parent_id: 12 });
-
-  assert.equal(video.folderId, 12);
-  await lakeview.folders.get(video.folderId!);
-  assert.equal(sent[3]!.url.pathname, '/api/v1/folders/12');
-  await lakeview.search.query({ q: 'pricing', folderId: created.id });
-  assert.deepEqual([...sent[4]!.url.searchParams], [['q', 'pricing'], ['folder_id', '12']]);
 });
 
 test('a dry run sends Prefer: dry-run and returns the cost', async () => {

@@ -42,8 +42,8 @@ export function videoResource(id: string, attributes: Record<string, unknown> = 
     id,
     type: 'videos',
     attributes: {
-      team_id: 42,
-      created_by: { type: 'api_key', id: 7 },
+      team_id: '42',
+      created_by: { type: 'api_key', id: '7' },
       title: `Title of ${id}`,
       description: null,
       tags: ['onboarding'],
@@ -77,6 +77,6 @@ export function operationResource(id: string, status: string, attributes: Record
   return {
     id,
     type: 'operations',
-    attributes: { type: 'media.transcode', status, status_reason: null, progress: { percentage: 0, stages: [] }, result: null, error: null, poll_after_seconds: 1, ...attributes },
+    attributes: { type: 'media.transcode', status, status_reason: null, progress: { percentage: 0, stages: {} }, result: null, error: null, poll_after_seconds: 1, ...attributes },
   };
 }

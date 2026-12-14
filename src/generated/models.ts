@@ -323,7 +323,7 @@ export interface CreateFolderParams {
    * The Folder to create this one inside, which must be one of your Folders. Send null,
    * or leave it out, to create it at the top level of the library.
    */
-  parentId?: number | string | null;
+  parentId?: string | null;
 }
 
 /**
@@ -435,7 +435,7 @@ export interface CreateMeetingBridgeParams {
    * The id of the field schema the Live Stream's custom fields follow, from
    * `GET /v1/field-schemas`. Leave it out to use your Team's default schema.
    */
-  fieldSchemaId?: number | string;
+  fieldSchemaId?: string;
   /**
    * The Live Stream's custom field values, by field key. Each value must fit its field in
    * the schema: text for a text field, a number for a number field, true or false for a
@@ -546,7 +546,7 @@ export interface CreateVideoParams {
    * The id of the field schema the Video's custom fields follow, from
    * `GET /v1/field-schemas`. Leave it out to use your Team's default schema.
    */
-  fieldSchemaId?: number | string;
+  fieldSchemaId?: string;
   /**
    * The Video's custom field values, by field key. Each value must fit its field in the
    * schema: text for a text field, a number for a number field, true or false for a yes
@@ -584,7 +584,7 @@ export interface CreateWatchLinkParams {
 export interface CreatedFolderShareLink {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -593,7 +593,7 @@ export interface CreatedFolderShareLink {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /**
    * The name you gave the Folder Share Link, to tell your links apart, or null if none was
@@ -622,7 +622,7 @@ export interface CreatedFolderShareLink {
 export interface CreatedWatchLink {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -631,7 +631,7 @@ export interface CreatedWatchLink {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /**
    * The name you gave the Watch Link, to tell your links apart, or null if none was
@@ -745,7 +745,7 @@ export interface EditTranscriptParams {
   version: number;
   /** The corrected segments. Leave out the segments that stay as they are. */
   segments: {
-    id: number;
+    id: string;
     text: string;
   }[];
 }
@@ -757,7 +757,7 @@ export interface EmbedOriginParams {
 export interface ExportOperation {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -766,7 +766,7 @@ export interface ExportOperation {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /** The kind of Operation. Always `export`. */
   type: "export";
@@ -808,7 +808,7 @@ export interface ExportOperation {
 export interface FieldSchema {
   id: string;
   /** The id of the Team the field schema belongs to. */
-  teamId: number;
+  teamId: string;
   /** The field schema's name. */
   name: string;
   /**
@@ -881,7 +881,7 @@ export interface FinalizeUploadSessionParams {
    * The Folder to put the Video in, which must be one of your Folders. Send null, or leave
    * it out, to put the Video at the top level of your library.
    */
-  folderId?: number | string | null;
+  folderId?: string | null;
   /**
    * What your client already knows about the file: `duration_seconds`,
    * `resolution_width`, `resolution_height` and `probe_metadata`. Optional. It is saved on
@@ -979,7 +979,7 @@ export interface FinalizeUploadSessionParams {
 export interface Folder {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -988,12 +988,12 @@ export interface Folder {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /** The Folder's name, shown in the library. */
   name: string;
   /** The Folder this one is inside, or null at the top level of the library. */
-  parentId: number | null;
+  parentId: string | null;
   /** When the Folder was created. */
   createdAt: string;
   /** When the Folder was last changed. */
@@ -1009,7 +1009,7 @@ export interface Folder {
 export interface FolderShareLink {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -1018,7 +1018,7 @@ export interface FolderShareLink {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /**
    * The name you gave the Folder Share Link, to tell your links apart, or null if none was
@@ -1041,7 +1041,7 @@ export interface FolderShareLink {
 export interface HlsLink {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -1050,7 +1050,7 @@ export interface HlsLink {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /** The Screening the link plays. */
   screeningId: string;
@@ -1084,7 +1084,7 @@ export interface HlsLink {
 export interface ImportOperation {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -1093,7 +1093,7 @@ export interface ImportOperation {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /** The kind of Operation. Always `import`. */
   type: "import";
@@ -1323,7 +1323,7 @@ export interface LiveRow {
 export interface LiveStreamCredential {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -1332,7 +1332,7 @@ export interface LiveStreamCredential {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /** The stream's name, shown on its watch page. */
   title: string;
@@ -1345,7 +1345,7 @@ export interface LiveStreamCredential {
    * The id of the field schema the custom fields follow, or null when your Team has no
    * field schemas. `GET /v1/field-schemas` lists the schemas.
    */
-  fieldSchemaId: number | null;
+  fieldSchemaId: string | null;
   /**
    * The keys of the custom fields whose value does not fit the field schema: a required
    * field with no value, or a value kept from before the schema changed. Empty when
@@ -1517,7 +1517,7 @@ export type LiveStreamReserveSource = "encoder" | "studio";
 export interface LiveStream {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -1526,7 +1526,7 @@ export interface LiveStream {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /** The stream's name, shown on its watch page. */
   title: string;
@@ -1539,7 +1539,7 @@ export interface LiveStream {
    * The id of the field schema the custom fields follow, or null when your Team has no
    * field schemas. `GET /v1/field-schemas` lists the schemas.
    */
-  fieldSchemaId: number | null;
+  fieldSchemaId: string | null;
   /**
    * The keys of the custom fields whose value does not fit the field schema: a required
    * field with no value, or a value kept from before the schema changed. Empty when
@@ -1710,7 +1710,7 @@ export interface MoveFolderParams {
    * The Folder to move this one into, which must be one of your Folders. Send null to move
    * it to the top level of the library. The field is required, even when it is null.
    */
-  parentId: number | string | null;
+  parentId: string | null;
 }
 
 /**
@@ -1722,7 +1722,7 @@ export interface MoveVideoToFolderParams {
    * The Folder to file the Video in, which must be one of your Folders. Send null to move
    * it to the top level of the library. The field is required, even when it is null.
    */
-  folderId: number | string | null;
+  folderId: string | null;
 }
 
 export interface OperationCost {
@@ -1768,7 +1768,7 @@ export interface Operation {
   progress: {
     /** The overall progress from 0 to 100: the average of the stage percentages, rounded. 0 until the stages are known. */
     percentage: number;
-    /** Each stage of the work by name, such as `rendition_720p` or `poster`, with its status and percentage. An empty list until the stages are known. */
+    /** Each stage of the work by name, such as `rendition_720p` or `poster`, with its status and percentage. An empty object until the stages are known. */
     stages: Record<string, {
       /** Where the stage stands: `queued`, `running`, `completed` or `failed`. */
       status: string;
@@ -1870,7 +1870,7 @@ export interface ProcessingJob {
 export interface PublicLink {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -1879,7 +1879,7 @@ export interface PublicLink {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /**
    * The link anyone can watch the Video with, on the viewing address. It stays the same
@@ -2128,7 +2128,7 @@ export interface ReserveLiveStreamParams {
    * The id of the field schema the Live Stream's custom fields follow, from
    * `GET /v1/field-schemas`. Leave it out to use your Team's default schema.
    */
-  fieldSchemaId?: number | string;
+  fieldSchemaId?: string;
   /**
    * The Live Stream's custom field values, by field key. Each value must fit its field in
    * the schema: text for a text field, a number for a number field, true or false for a
@@ -2308,7 +2308,7 @@ export interface StudioGuestLink {
 export interface Tag {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -2317,7 +2317,7 @@ export interface Tag {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /**
    * The tag in its cleaned form: lowercase, with words joined by hyphens. Pass it to
@@ -2521,7 +2521,7 @@ export interface Transcript {
    * when the Transcript has no speakers.
    */
   segments: {
-    id: number;
+    id: string;
     start: number;
     end: number;
     text: string;
@@ -2574,7 +2574,7 @@ export interface UpdateLiveStreamCustomFieldsParams {
    * The id of the field schema the Live Stream's custom fields follow, from
    * `GET /v1/field-schemas`. Leave it out to keep the schema the Live Stream is on.
    */
-  fieldSchemaId?: number | string;
+  fieldSchemaId?: string;
   /**
    * The Live Stream's custom field values, by field key. They replace all the current
    * values. Each value must fit its field in the schema; a value that does not fit
@@ -2639,7 +2639,7 @@ export interface UpdateScreeningParams {
 export interface UploadSession {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -2648,7 +2648,7 @@ export interface UploadSession {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /** The name of the file being uploaded, as you gave it. */
   fileName: string;
@@ -2706,7 +2706,7 @@ export interface VideoMetadataParams {
    * `GET /v1/field-schemas`. Leave it out, together with `custom_fields`, to keep the
    * schema and the values as they are.
    */
-  fieldSchemaId?: number | string;
+  fieldSchemaId?: string;
   /**
    * The Video's custom field values, by field key. They replace all the current values.
    * Each value must fit its field in the schema; a value that does not fit returns a
@@ -2725,7 +2725,7 @@ export type VideoOrientation = "landscape" | "portrait" | "square";
 export interface Video {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -2734,7 +2734,7 @@ export interface Video {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /** The Video's title. */
   title: string;
@@ -2755,7 +2755,7 @@ export interface Video {
    * The id of the field schema the custom fields follow, or null when your Team has no
    * field schemas. `GET /v1/field-schemas` lists the schemas.
    */
-  fieldSchemaId: number | null;
+  fieldSchemaId: string | null;
   /**
    * The keys of the custom fields whose value does not fit the field schema: a required
    * field with no value, or a value kept from before the schema changed. Empty when
@@ -2813,7 +2813,7 @@ export interface Video {
   /** The media type of the Source file, or null until it is known. */
   mimeType: string | null;
   /** The Folder the Video is filed in, or null at the top level of the library. */
-  folderId: number | null;
+  folderId: string | null;
   /**
    * The status of the newest Processing Job, excluding renditions-only re-encodes.
    * Null if there are no such jobs.
@@ -2823,7 +2823,7 @@ export interface Video {
    * Stage statuses keyed by name, from the latest transcode and all jobs that follow it.
    * If there is no transcode, includes all jobs. Renditions-only re-encodes are excluded.
    * If several jobs report the same stage, the newest one wins. Returns null when no
-   * jobs qualify and an empty array when the jobs have no stages.
+   * jobs qualify and an empty object when the jobs have no stages.
    */
   processingStages: Record<string, string> | null;
   /** When the Video was created. */
@@ -2911,7 +2911,7 @@ export type WatchLinkExpiry = "1h" | "24h" | "7d" | "30d" | "none";
 export interface WatchLink {
   id: string;
   /** The Team this belongs to. */
-  teamId: number;
+  teamId: string;
   /**
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
@@ -2920,7 +2920,7 @@ export interface WatchLink {
     /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
     type: "user" | "api_key";
     /** The ID of that person or API Token. */
-    id: number;
+    id: string;
   } | null;
   /**
    * The name you gave the Watch Link, to tell your links apart, or null if none was
