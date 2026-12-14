@@ -1,12 +1,12 @@
 // A run against a real Lakeview, for a maintainer to see the SDK work end to
-// end: a test account, upload a small file, read, list, wait on an Operation, delete;
+// end: a test account, upload a small file, read, list, poll an Operation, delete;
 // then a Live Event: create it, add a registration, read it, cancel.
 //
 //   LAKEVIEW_BASE_URL=https://lakeview.test/api/v1 node test/live/real-run.ts <video file>
 //
 // Without LAKEVIEW_API_TOKEN it asks the API for a test account and uses its key.
 // The key is never printed. Not part of `npm test`: it needs a server.
-import { ApiError, Lakeview, LakeviewError } from '../../src/index.ts';
+import { Lakeview, LakeviewError } from '../../src/index.ts';
 import { openFile } from '../../src/node.ts';
 
 const baseUrl = process.env.LAKEVIEW_BASE_URL;
@@ -26,7 +26,7 @@ async function step<T>(name: string, run: () => Promise<T>, show: (value: T) => 
       console.log(`ok    ${name}: ${show(value)}`);
       return value;
     } catch (error) {
-      const detail = error instanceof ApiError ? `${error.status} ${error.kind}: ${error.message}` : error instanceof LakeviewError ? `${error.kind}: ${error.message}` : String(error);
+      const detail = error instanceof LakeviewError ? `${error.status ?? ''} ${error.kind}: ${error.message}`.trim() : String(error);
       console.log(`${attempt < tries ? 'again' : 'FAIL '} ${name}: ${detail}`);
       if (attempt >= tries) {
         failed++;
@@ -55,10 +55,9 @@ const upload = await step(
 );
 const videoId = upload?.video?.id;
 if (videoId) {
-  await step('videos.get', () => lakeview.videos.get(videoId, { include: ['renditions'] }), (video) => `"${video.title}" status ${video.status}, ${video.fileSize} bytes`);
+  await step('videos.get', () => lakeview.videos.get(videoId), (video) => `"${video.title}" status ${video.status}, ${video.fileSize} bytes`);
   await step('videos.update', () => lakeview.videos.update(videoId, { title: 'SDK real run', tags: ['sdk-real-run'] }), (video) => `title "${video.title}", tags ${video.tags.join(',')}`);
   await step('videos.list', () => lakeview.videos.list().toArray(), (videos) => `${videos.length} videos, ours listed: ${videos.some((video) => video.id === videoId)}`);
-  await step('videos.page', () => lakeview.videos.page(1), (page) => `page ${page.page} of ${page.lastPage}, total ${page.total}`);
   await step('stats.dailyRows', () => lakeview.stats.dailyRows({ from: yesterday, to: yesterday }).toArray(), (rows) => `${rows.length} rows`);
   // A Video cannot be reprocessed while its first processing is still running.
   await step(
@@ -75,18 +74,29 @@ if (videoId) {
   );
   const operation = await step('videos.reprocess', () => lakeview.videos.reprocess(videoId), (started) => `operation ${started.id} (${started.type}) ${started.status}`, 8);
   if (operation) {
-    await step('operations.wait', () => lakeview.operations.wait(operation.id, { maxPolls: 90 }), (done) => `operation ${done.id} ${done.status}`, 3);
+    await step(
+      'operations.get until it ends',
+      async () => {
+        for (let poll = 1; ; poll++) {
+          const read = await lakeview.operations.get(operation.id);
+          if (read.status !== 'queued' && read.status !== 'running') return read;
+          if (poll >= 90) throw new Error(`the operation was still ${read.status} after ${poll} polls`);
+          await new Promise((resolve) => setTimeout(resolve, (read.pollAfterSeconds ?? 2) * 1000));
+        }
+      },
+      (done) => `operation ${done.id} ${done.status}`,
+    );
   }
   await step('videos.delete', () => lakeview.videos.delete(videoId), () => 'deleted');
   await step('videos.get after delete', () => lakeview.videos.get(videoId).then(
     () => { throw new Error('the deleted video is still there'); },
-    (error) => { if (error instanceof ApiError && error.kind === 'resource_not_found') return error; throw error; },
-  ), (error) => `404 ${error.kind}, trace id ${error.traceId}`);
+    (error) => { if (error instanceof LakeviewError && error.kind === 'resource_not_found') return error; throw error; },
+  ), (error) => `${error.status} ${error.kind}`);
 }
 
 // A Live Event a day ahead, with one person signed up who gets no email.
 const startAt = new Date(Date.now() + 86_400_000).toISOString();
-const event = await step('liveEvents.create', () => lakeview.liveEvents.create({ source: 'encoder', title: 'SDK real run', scheduledStartAt: startAt }), (created) => `event ${created.id} ${created.state}, stream key shown: ${created.meta?.ingest.streamKey !== undefined}`);
+const event = await step('liveEvents.create', () => lakeview.liveEvents.create({ source: 'encoder', title: 'SDK real run', scheduledStartAt: startAt }), (created) => `event ${created.id} ${created.state}, stream key shown: ${created.ingest !== null}`);
 if (event) {
   const registration = await step(
     'liveEvents.createRegistration',

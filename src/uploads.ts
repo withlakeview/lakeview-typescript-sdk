@@ -1,11 +1,7 @@
-import { wire } from './base.ts';
-import { InvalidArgumentError, MissingFieldError, StorageError } from './errors.ts';
-import type { AudioTrack, FinalizeUploadSessionParams, OperationCost, UploadSession, Video } from './generated/models.ts';
-import { OPS } from './generated/ops.ts';
+import { LakeviewError } from './errors.ts';
+import type { AudioTrack, FinalizeUploadSessionParams, UploadSession, Video } from './generated/models.ts';
 import { AudioTracksOperations, UploadsOperations } from './generated/resources.ts';
 import type { Http, RequestOptions } from './http.ts';
-import { callOptions } from './operations.ts';
-import { isObject } from './wire.ts';
 
 /**
  * A file the SDK can cut into parts. A `File` or `Blob` with a name is one
@@ -44,8 +40,6 @@ export interface UploadOptions {
   folderId?: string;
   /** Stops the upload: no further part is started once it is aborted. */
   signal?: AbortSignal;
-  /** Sent as `X-Trace-Id` on every API request of the upload; it must be a ULID. Without one the SDK makes a fresh ULID for it. */
-  traceId?: string;
 }
 
 export interface StartUploadOptions extends UploadOptions {
@@ -57,7 +51,7 @@ export interface UploadResult {
   session: UploadSession;
   /** Null only when `onProgress` paused the upload. */
   video: Video | null;
-  /** False when `onProgress` paused the upload before its last part. */
+  /** False when `onProgress` paused the upload: it is not finished, and `resume()` finishes it. */
   complete: boolean;
 }
 
@@ -65,9 +59,6 @@ interface Part {
   partNumber: number;
   etag: string;
 }
-
-/** What the API answers when an Upload Session is created or resumed: the session, and where its missing parts go. */
-type UploadPlan = UploadSession & { meta?: { presignedUrls: { partNumber: number; url: string }[]; completedParts: Part[] } };
 
 const VIDEO_TYPES: Record<string, string> = {
   mp4: 'video/mp4',
@@ -95,7 +86,7 @@ function ending(name: string): string {
 /** Refuses an empty file before any Upload Session exists: a session for an empty file could never be finished. */
 function sizeOf(file: UploadSource): number {
   if (!Number.isFinite(file.size) || file.size <= 0) {
-    throw new InvalidArgumentError(`Cannot upload "${file.name}": the file is empty.`);
+    throw new LakeviewError('invalid_argument', `Cannot upload "${file.name}": the file is empty.`);
   }
   return file.size;
 }
@@ -105,40 +96,27 @@ function sizeOf(file: UploadSource): number {
  * server lists them. Returns every part in ascending order, or null when
  * `onProgress` paused the upload: there is no full part list to finish with yet.
  */
-async function uploadParts(http: Http, file: UploadSource, plan: UploadPlan, options: UploadOptions): Promise<Part[] | null> {
+async function uploadParts(http: Http, file: UploadSource, session: UploadSession, options: UploadOptions): Promise<Part[] | null> {
   const fileSize = sizeOf(file);
   // A file of another size would be cut at the wrong places.
-  if (fileSize !== plan.fileSize) {
-    throw new InvalidArgumentError(`"${file.name}" is ${fileSize} bytes, but its Upload Session was started for ${plan.fileSize}.`);
+  if (fileSize !== session.fileSize) {
+    throw new LakeviewError('invalid_argument', `"${file.name}" is ${fileSize} bytes, but its Upload Session was started for ${session.fileSize}.`);
   }
-  if (!plan.meta) throw new MissingFieldError('meta', 200);
-  const { partSize, totalParts } = plan;
+  // Both are null on a session read back later; only a created or resumed one says where its parts go.
+  if (!session.presignedUrls) throw LakeviewError.missingField('presigned_urls', 200);
+  if (!session.completedParts) throw LakeviewError.missingField('completed_parts', 200);
+  const { partSize, totalParts } = session;
   const offsetOf = (partNumber: number): number => (partNumber - 1) * partSize;
   const lengthOf = (partNumber: number): number => Math.min(partSize, fileSize - offsetOf(partNumber));
 
   // On a resume, the parts the server already has count toward progress and are not sent again.
-  const done = [...plan.meta.completedParts];
+  const done: Part[] = [...session.completedParts];
   let bytesUploaded = done.reduce((sum, part) => sum + lengthOf(part.partNumber), 0);
 
-  for (const { partNumber, url } of plan.meta.presignedUrls) {
+  for (const { partNumber, url } of session.presignedUrls) {
     const offset = offsetOf(partNumber);
     const length = lengthOf(partNumber);
-    const etag = await http.storage(
-      'PUT',
-      url,
-      {
-        body: async () => (await file.slice(offset, offset + length)) as BodyInit,
-        headers: { 'Content-Type': 'application/octet-stream' },
-        signal: options.signal,
-      },
-      async (response) => {
-        await response.body?.cancel().catch(() => {});
-        // Kept exactly as storage sent it, quotes included: finishing the upload needs it unchanged.
-        const header = response.headers.get('ETag');
-        if (!header) throw new StorageError(`Storage PUT of part ${partNumber} returned no ETag header.`, response.status);
-        return header;
-      },
-    );
+    const etag = await http.putPart(url, async () => (await file.slice(offset, offset + length)) as BodyInit, options.signal);
     done.push({ partNumber, etag });
     bytesUploaded += length;
     const goOn = await options.onProgress?.({ bytesUploaded, totalBytes: fileSize, partsCompleted: done.length, totalParts });
@@ -147,6 +125,8 @@ async function uploadParts(http: Http, file: UploadSource, plan: UploadPlan, opt
   return done.sort((a, b) => a.partNumber - b.partNumber);
 }
 
+const requestOptions = (signal: AbortSignal | undefined): RequestOptions => (signal ? { signal } : {});
+
 export class Uploads extends UploadsOperations {
   /**
    * Uploads a file in parts and finishes the upload, which creates the Video.
@@ -154,82 +134,53 @@ export class Uploads extends UploadsOperations {
    * false; continue with `resume()`.
    */
   async start(file: UploadSource, options: StartUploadOptions = {}): Promise<UploadResult> {
-    const call = callOptions(options);
-    const plan = await this.opUploadsStore(this.#createParams(file, options.contentType), call);
-    return this.#run(plan, file, options, call);
-  }
-
-  /** Asks whether this upload fits the quota and what it will cost, without creating anything. */
-  async preview(file: UploadSource, options: { contentType?: string; signal?: AbortSignal; traceId?: string } = {}): Promise<OperationCost> {
-    const answer = await this.send(OPS.uploadsStore, [], this.#createParams(file, options.contentType), callOptions(options), DRY_RUN);
-    return costOf(answer);
+    const fileSize = sizeOf(file);
+    const contentType = options.contentType ?? VIDEO_TYPES[ending(file.name)];
+    if (!contentType) {
+      throw new LakeviewError('invalid_argument', `Cannot tell the content type of "${file.name}" from its ending. Pass contentType.`);
+    }
+    const session = await this.createSession({ fileName: baseName(file.name), fileSize, contentType: contentType as 'video/mp4' }, requestOptions(options.signal));
+    return this.#run(session, file, options);
   }
 
   /** Uploads only the parts the server is still missing, then finishes the upload. */
   async resume(uploadSessionId: string, file: UploadSource, options: UploadOptions = {}): Promise<UploadResult> {
-    const call = callOptions(options);
-    const plan = await this.opUploadsResume(uploadSessionId, call);
-    return this.#run(plan, file, options, call);
+    return this.#run(await this.resumeSession(uploadSessionId, requestOptions(options.signal)), file, options);
   }
 
-  async #run(plan: UploadPlan, file: UploadSource, options: UploadOptions, call: RequestOptions): Promise<UploadResult> {
-    const { meta: _, ...session } = plan;
+  async #run(session: UploadSession, file: UploadSource, options: UploadOptions): Promise<UploadResult> {
     await options.onSession?.(session);
-    const parts = await uploadParts(this.http, file, plan, options);
+    const parts = await uploadParts(this.http, file, session, options);
     if (parts === null) return { session, video: null, complete: false };
 
-    const video = await this.opUploadsFinalize(
+    const video = await this.finalize(
       session.id,
       {
         parts,
         sourceMetadata: { durationSeconds: null, resolutionWidth: null, resolutionHeight: null, ...options.sourceMetadata },
         ...(options.folderId == null ? {} : { folderId: options.folderId }),
       },
-      call,
+      requestOptions(options.signal),
     );
     return { session, video, complete: true };
-  }
-
-  /** `start()` and `preview()` both build their request here, so a preview prices exactly the upload `start()` would create. */
-  #createParams(file: UploadSource, contentType: string | undefined) {
-    const fileSize = sizeOf(file);
-    const type = contentType ?? VIDEO_TYPES[ending(file.name)];
-    if (!type) {
-      throw new InvalidArgumentError(`Cannot tell the content type of "${file.name}" from its ending. Pass contentType.`);
-    }
-    return { fileName: baseName(file.name), fileSize, contentType: type as 'video/mp4' };
   }
 }
 
 export class AudioTracks extends AudioTracksOperations {
   /**
-   * Uploads an aac, mp3 or wav file as another audio track of the Video.
+   * Uploads an aac, mp3 or wav file in parts as another audio track of the Video.
    * `durationSeconds` is the audio file's length: Lakeview refuses the upload
    * when it is too far from the Video's own, so no encode is spent on the wrong file.
    */
-  async upload(videoId: string, file: UploadSource, durationSeconds: number, options: { signal?: AbortSignal; traceId?: string } = {}): Promise<AudioTrack> {
-    const call = callOptions(options);
+  async upload(videoId: string, file: UploadSource, durationSeconds: number, options: { signal?: AbortSignal } = {}): Promise<AudioTrack> {
     const fileSize = sizeOf(file);
     const contentType = AUDIO_TYPES[ending(file.name)];
     if (!contentType) {
-      throw new InvalidArgumentError(`Cannot upload "${file.name}" as an audio track: Lakeview accepts aac, mp3 and wav.`);
+      throw new LakeviewError('invalid_argument', `Cannot upload "${file.name}" as an audio track: Lakeview accepts aac, mp3 and wav.`);
     }
-    const plan = await this.opVideosAudioTrackUploadsStore(
-      videoId,
-      { fileName: baseName(file.name), fileSize, contentType: contentType as 'audio/aac' },
-      call,
-    );
-    const parts = (await uploadParts(this.http, file, plan, { signal: options.signal })) as Part[];
-    return this.opVideosAudioTrackUploadsFinalize(videoId, plan.id, { declaredDurationSeconds: durationSeconds, parts }, call);
+    const call = requestOptions(options.signal);
+    const session = await this.createUpload(videoId, { fileName: baseName(file.name), fileSize, contentType: contentType as 'audio/aac' }, call);
+    const parts = (await uploadParts(this.http, file, session, { signal: options.signal })) as Part[];
+    return this.finalizeUpload(videoId, session.id, { declaredDurationSeconds: durationSeconds, parts }, call);
   }
-}
-
-/** Turns a write into its dry run: the server estimates the cost and changes nothing. */
-export const DRY_RUN = { headers: { Prefer: 'dry-run' } };
-
-/** The cost a dry run answers with, under `meta.cost`. */
-export function costOf({ status, body }: { status: number; body: unknown }): OperationCost {
-  const meta = isObject(body) && isObject(body.meta) ? body.meta : {};
-  if (!isObject(meta.cost)) throw new MissingFieldError('cost', status);
-  return wire.read({ r: 'OperationCost' }, meta.cost, status) as OperationCost;
 }

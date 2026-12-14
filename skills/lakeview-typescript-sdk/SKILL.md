@@ -1,6 +1,6 @@
 ---
 name: lakeview-typescript-sdk
-description: 'Use when writing TypeScript or JavaScript that calls Lakeview through the `@withlakeview/sdk` package: uploading a video, listing or changing videos and folders, waiting on an Operation, previewing what a call costs, live streams, exports, stats, or verifying a Lakeview webhook. Also when code imports `@withlakeview/sdk` or `@withlakeview/sdk/node`, or a task says to use the Lakeview SDK from Node, Bun, Deno or Workers. Do NOT use for the PHP, Go or Rust SDKs, or for raw HTTP calls to /api/v1 without the SDK.'
+description: 'Use when writing TypeScript or JavaScript that calls Lakeview through the `@withlakeview/sdk` package: uploading a video, listing or changing videos and folders, polling an Operation, asking what a call would cost, live streams, exports, stats, or verifying a Lakeview webhook. Also when code imports `@withlakeview/sdk` or `@withlakeview/sdk/node`, or a task says to use the Lakeview SDK from Node, Bun, Deno or Workers. Do NOT use for the PHP, Go or Rust SDKs, or for raw HTTP calls to /api/v1 without the SDK.'
 license: MIT
 metadata:
   author: withlakeview
@@ -8,7 +8,9 @@ metadata:
 
 # Lakeview TypeScript SDK
 
-`@withlakeview/sdk` is the typed client for Lakeview's `/api/v1`. It has no runtime dependencies (built-in `fetch` and Web Crypto) and runs on Node 22+, Bun, Deno and Cloudflare Workers. File access (`openFile`, `directory`) lives only in the `@withlakeview/sdk/node` entry point; in a browser or Worker pass a `File` instead.
+`@withlakeview/sdk` is the typed client for Lakeview's `/api/v1`. It has no runtime dependencies (built-in `fetch` and Web Crypto) and runs on Node 22+, Bun, Deno and Cloudflare Workers. File access (`openFile`) lives only in the `@withlakeview/sdk/node` entry point; in a browser or Worker pass a `File` instead.
+
+The SDK is plain on purpose: one generated method for each API operation, named as the API names it, plus sending a file in parts, reading a list page by page, retries, one error type and the webhook signature check. There are no helpers that wait, poll or download for you: you get the status and the URLs and write the loop.
 
 Every name below is in the package's own types: when in doubt, read the `.d.ts` in your editor rather than guess a name from another language's SDK.
 
@@ -20,11 +22,11 @@ import { Lakeview } from '@withlakeview/sdk';
 const lakeview = new Lakeview({ token: process.env.LAKEVIEW_API_TOKEN });
 ```
 
-Client options: `token`, `baseUrl` (default `https://withlakeview.com/api/v1`, version included), `fetch` (a proxy or a test double), `timeoutMs` (one try of one API request, default 8000), `sleep` (replaces the waits between tries and polls, for tests).
+Client options: `token`, `baseUrl` (default `https://withlakeview.com/api/v1`, version included), `fetch` (a proxy or a test double), `timeoutMs` (one try of one API request, default 8000), `sleep` (replaces the waits between tries, for tests).
 
 Every part of the API is a property of the client: `apiTokens`, `assets`, `audioTracks`, `capabilities`, `exports`, `fieldSchemas`, `folders`, `imports`, `liveEvents`, `liveStreams`, `operations`, `renditions`, `screenings`, `search`, `stats`, `team`, `testAccounts`, `uploads`, `videos`, `webhookEndpoints`.
 
-Every method takes, as its last argument, per-call `RequestOptions`: `signal` (an `AbortSignal`), `traceId` and `idempotencyKey`.
+Every method takes, as its last argument, per-call `RequestOptions`: `signal` (an `AbortSignal`) and `idempotencyKey`.
 
 Field names are camelCase in requests and answers (`folderId`, `viewerWatermark`, `pollAfterSeconds`); the SDK converts to the API's snake_case. In an answer a field with no value is `null`; in a request leave a field out to keep it, pass `null` to clear it.
 
@@ -62,6 +64,8 @@ if (upload.video) console.log(upload.video.id, upload.video.status);
 - Continue a paused or failed upload with `uploads.resume(uploadSessionId, file, options)`; keep the id from `onSession`.
 - `contentType` is needed only when the file ending is not mp4, webm, mov, qt, mkv or ts.
 - Other upload calls: `uploads.get(id)`, `uploads.cancel(id)`, `uploads.checkDuplicate({ contentHash })` (a SHA-256 hex digest).
+- `start()` and `resume()` are built on the generated `uploads.createSession`, `uploads.resumeSession` and `uploads.finalize`. Call those yourself only when you send the parts your own way: a created or resumed `UploadSession` has `presignedUrls` (PUT each part there, keep the `ETag`) and `completedParts`; both are `null` on a session read with `uploads.get`.
+- `audioTracks.upload(videoId, file, durationSeconds)` sends an aac, mp3 or wav file as another audio track, the same way.
 
 ### Waiting for the video
 
@@ -77,36 +81,30 @@ while (video.status === 'pending' || video.status === 'processing') {
 
 ## Operations
 
-Long work (`videos.reprocess`, `videos.retryFailed`, `videos.replaceSource`) returns an `Operation` at once. Wait on it with `operations.wait()`, which polls at the pace the server asks for (`pollAfterSeconds`) and returns the Operation once it has `succeeded`.
+Long work (`videos.reprocess`, `videos.retryFailed`, `videos.replaceSource`) returns an `Operation` at once. The SDK has no waiting helper: read it again with `operations.get()` until `status` is no longer `queued` or `running`, waiting `pollAfterSeconds` between reads.
 
 ```ts
-const started = await lakeview.videos.reprocess(videoId);
-const done = await lakeview.operations.wait(started.id, { maxPolls: 300 });
-console.log(done.status, done.progress.percentage);
+let operation = await lakeview.videos.reprocess(videoId);
+for (let poll = 0; (operation.status === 'queued' || operation.status === 'running') && poll < 300; poll++) {
+  await new Promise((resolve) => setTimeout(resolve, (operation.pollAfterSeconds ?? 2) * 1000));
+  operation = await lakeview.operations.get(operation.id);
+}
+if (operation.status !== 'succeeded') throw new Error(`The operation ended ${operation.status}: ${operation.error?.reason}`);
+console.log(operation.progress.percentage, operation.result?.partial);
 ```
 
-- `operations.wait()` throws `OperationFailedError` when the Operation ends `failed` or `cancelled` (`errorClass`, `errorReason`), and `OperationTimedOutError` after `maxPolls` polls (default 600).
-- `operations.track(operationOrId)` returns an `OperationHandle` and sends nothing: `handle.refresh()` polls once, `handle.wait(options)` blocks, `handle.latest` holds the last answer.
-- `operations.cancel(id)` cancels one. `Operation.statusReason` says why queued work waits (`awaiting_capacity`, ...), so a poll that stays at 0% is not mistaken for a stuck one.
-- URL imports are not Operations: `imports.createFromUrl({ url })` returns an `Import`; poll it with `imports.get(id)`. `imports.retry(id)` fetches a finished Import's failed files again.
+- `status` is `queued`, `running`, `succeeded`, `failed` or `cancelled`. A failed one has `error.class` and `error.reason`. Nothing is thrown for a failed Operation: check `status`.
+- `operations.cancel(id)` cancels one. `statusReason` says why queued work waits (`awaiting_capacity`, ...), so a poll that stays at 0% is not mistaken for a stuck one.
+- An Export and a URL import are polled the same way, with their own calls: `exports.create()` then `exports.get(id)`, and `imports.createFromUrl({ url })` then `imports.get(id)`. Both have `status` and `pollAfterSeconds`. `imports.retry(id)` fetches a finished import's failed files again.
 
-## Cost previews (dry runs)
+## Cost estimates (dry runs)
 
-Calls that cost money have a `preview*` twin that sends the request as a dry run and returns an `OperationCost`, starting nothing:
+A call that costs money has a twin whose name ends in `DryRun`. It takes the same arguments, sends the request as a dry run, starts nothing and returns a `CostEstimate`:
 
-| Preview | Same arguments as |
-|---|---|
-| `uploads.preview(file, { contentType })` | `uploads.start` |
-| `videos.previewReprocess(videoId)` | `videos.reprocess` |
-| `videos.previewRetryFailed(videoId)` | `videos.retryFailed` |
-| `videos.previewRetranscribe(videoId, params)` | `videos.retranscribe` |
-| `videos.previewTranscribeAnyway(videoId)` | `videos.transcribeAnyway` |
-| `videos.previewRequestCaptionTranslations(videoId, params)` | `videos.requestCaptionTranslations` |
+`uploads.createSessionDryRun(params)`, `videos.reprocessDryRun(videoId)`, `videos.retryFailedDryRun(videoId)`, `videos.retranscribeDryRun(videoId, params)`, `videos.transcribeAnywayDryRun(videoId)`, `videos.requestCaptionTranslationsDryRun(videoId, params)`.
 
 ```ts
-import { openFile } from '@withlakeview/sdk/node';
-
-const cost = await lakeview.uploads.preview(await openFile('intro.mp4'));
+const cost = await lakeview.uploads.createSessionDryRun({ fileName: 'intro.mp4', fileSize: 734_003_200, contentType: 'video/mp4' });
 if (cost.verdict === 'denied') throw new Error(`Lakeview would refuse it: ${cost.reason}`);
 console.log(cost.wouldIncurOverage, cost.estimatedCost, cost.meters);
 ```
@@ -115,18 +113,18 @@ console.log(cost.wouldIncurOverage, cost.estimatedCost, cost.meters);
 
 ## Errors
 
-Every error the SDK throws extends `LakeviewError` and has a `kind`. Branch on `instanceof` and `kind`, never on the message.
+The SDK throws one error type, `LakeviewError`. Branch on `instanceof LakeviewError` and `kind`, never on the message.
 
 ```ts
-import { ApiError } from '@withlakeview/sdk';
+import { LakeviewError } from '@withlakeview/sdk';
 
 try {
   await lakeview.videos.get(videoId);
 } catch (error) {
-  if (error instanceof ApiError && error.kind === 'resource_not_found') {
+  if (error instanceof LakeviewError && error.kind === 'resource_not_found') {
     console.log('No such video.');
-  } else if (error instanceof ApiError) {
-    console.error(error.code, error.status, error.remediation, 'trace id', error.traceId);
+  } else if (error instanceof LakeviewError) {
+    console.error(error.kind, error.status, error.remediation, error.errors);
     throw error;
   } else {
     throw error;
@@ -134,34 +132,37 @@ try {
 }
 ```
 
-`ApiError` is an error answer from the API. Its `kind` is the API error code (`validation_failed`, `unauthenticated`, `forbidden`, `missing_ability`, `team_blocked`, `resource_not_found`, `rate_limited`, `storage_quota_exceeded`, `feature_not_on_plan`, `allowance_exceeded`, `overage_budget_exceeded`, `provider_budget_exhausted`, `idempotency_key_reused`, `idempotency_conflict_in_flight`, `live_stream_state_conflict`, `conflict`, `service_unavailable`, `server_error`, the `live_*` codes, ...) or `unknown`. It carries `code`, `status`, `category`, `title`, `detail`, `remediation`, `retryable`, `retryAfterSeconds`, `docsUrl`, `cost` (the `OperationCost` sent with a quota or budget denial, else `null`), `errors` (one entry per refused field on a validation failure) and `traceId`.
+For an error answer from the API, `kind` is the API error code (`validation_failed`, `unauthenticated`, `forbidden`, `missing_ability`, `team_blocked`, `resource_not_found`, `rate_limited`, `storage_quota_exceeded`, `feature_not_on_plan`, `allowance_exceeded`, `overage_budget_exceeded`, `provider_budget_exhausted`, `idempotency_key_reused`, `idempotency_conflict_in_flight`, `live_stream_state_conflict`, `conflict`, `service_unavailable`, `server_error`, the `live_*` codes, ...) or `unknown` for a code the SDK does not know; `code` always has the server's own text. The error carries `code`, `status`, `category`, `title`, `detail`, `remediation`, `retryable`, `retryAfterSeconds`, `docsUrl`, `errors` (one entry per refused field on a validation failure, with `pointer` or `parameter`) and `body` (the answer as it was parsed, for anything else the server sent).
 
-Other errors, by class: `TransportError` (no answer on any try; has `traceId`), `MissingFieldError` (an answer left out a field the API always sends; the write may have succeeded, so read the resource again before repeating it), `ListPagingError` (a list changed while it was read; call it again when `retryable`), `OperationFailedError`, `OperationTimedOutError`, `UnexpectedOperationStatusError`, `StorageError` (a part or download failed at storage), `UnsafeExportKeyError`, `ExportManifestMissingError`, `ExportObjectMissingError`, `InvalidArgumentError` (bad input refused before anything is sent: an empty, `.` or `..` id, a trace id that is no ULID, a bad idempotency key).
+The SDK's own kinds:
 
-## Retries, trace ids and idempotency
+- `transport`: no answer arrived on any try.
+- `missing_field`: an answer left out a field the API always sends, named in `field`. The write may have succeeded, so read the resource again before repeating it.
+- `list_paging`: a list could not be read whole. When `retryable` is true it changed while it was read: call it again.
+- `storage`: an upload part failed at storage.
+- `invalid_argument`: bad input refused before anything is sent, such as an empty file, an empty id or a bad idempotency key.
+
+## Retries and idempotency
 
 - An API request is tried up to 3 times when the API marks the error retryable (or, with no word from it, a 429 or 5xx) and when no answer arrives. The SDK waits as the server asks (`Retry-After`), at most 300 seconds. Only the last failure is thrown. Do not wrap calls in your own retry loop.
 - Every write carries an `Idempotency-Key` the SDK makes, the same on every try, so a retry never applies a change twice. To repeat a write safely from a new call or another process, pass your own: `{ idempotencyKey: 'order-42-upload' }` (1 to 255 printable ASCII characters).
-- Every API request carries `X-Trace-Id`. A failed call has it in `error.traceId` and at the end of the message, `(trace id <id>)`: quote it to Lakeview support. To tie a call to your own logs pass `{ traceId }`; it must be a ULID or the call throws `InvalidArgumentError`. All requests of one SDK call (an upload, a wait, a list) share one trace id.
 
 ```ts
-await lakeview.videos.get(videoId, undefined, { traceId: '01JQ8Z5K3V9X2M4N6P8R0T1W3Y' });
 await lakeview.videos.reprocess(videoId, { idempotencyKey: `reprocess-${videoId}` });
 ```
 
 ## Lists and pagination
 
-List methods return a `List<T>`: an async iterable that asks for the next page as you loop. `toArray()` reads every item. Nothing is requested until the first item is asked for.
+List methods return a `List<T>`: an async iterable that reads every page for you. `toArray()` reads every item. A cursor list (`stats.dailyRows`, `stats.liveRows`, `stats.viewers`) asks for its next page as you loop; a page-numbered list (`videos.list` and the rest) is read to its end before the first item is handed out. Nothing is requested until the first item is asked for.
 
 ```ts
-for await (const video of lakeview.videos.list({ folderId: '7', tags: ['onboarding'] })) {
+for await (const video of lakeview.videos.list({ folderId: '7', tags: 'onboarding' })) {
   console.log(video.id, video.title);
 }
-const folders = await lakeview.folders.topLevel().toArray();
-const page = await lakeview.videos.page(2, { search: 'webinar' }); // { videos, page, lastPage, total, readyTotal }
+const folders = await lakeview.folders.list({ parentId: null }).toArray();
 ```
 
-`videos.list` takes `folderId` (`null` for videos in no folder), `includeSubfolders`, `tags`, `customFieldsMissing`, `notMatchingFields` and `search`. A page-numbered list that shrinks while it is read is read again from the start, so nothing is handed out before the last page is in; if it keeps changing you get a retryable `ListPagingError`.
+`videos.list` takes `folderId` (`null` for videos in no folder), `includeSubfolders`, `tags`, `customFieldsMissing`, `notMatchingFields`, `search`, `status`, `origin` and `customFields`. `tags` and `customFieldsMissing` are one string; separate several values with commas. There is no call for a single page: narrow a long list with its filters. The one write that answers with many, `videos.requestCaptionTranslations`, is sent when called and returns a promise of an array. A page-numbered list that shrinks while it is read is read again from the start, so nothing is handed out before the last page is in; if it keeps changing you get a retryable `list_paging` error.
 
 ## Webhook verification
 
@@ -181,35 +182,35 @@ export async function handle(request: Request, secret: string): Promise<Response
 
 When your framework hands you the raw body another way, use `verifyWebhookSignature(body, signatureHeader, secrets)` (returns a `Promise<boolean>`). Both accept a list of secrets: pass `[newSecret, oldSecret]` while rotating, because deliveries queued before the rotation carry the old signature. The signature covers only the body, so a delivery sent twice passes twice: make the handler ignore an event it has already handled.
 
-Manage endpoints with `webhookEndpoints.create({ url, subscriptions })` (the answer is the only one with the signing secret), `get`, `list`, `update` (send the full state), `rotateSecret`, `delete`, `deadLetters`, `replayDeadLetter` and `deliveryAttempts`. `subscriptions` take events such as `video.created` or a family such as `video.*`; the `WebhookSubscription` type lists them all.
+Manage endpoints with `webhookEndpoints.create({ url, subscriptions })` (only this answer and that of `rotateSecret` have the signing secret), `get`, `list`, `update` (send the full state), `rotateSecret`, `delete`, `deadLetters`, `replayDeadLetter` and `deliveryAttempts`. `subscriptions` take events such as `video.created` or a family such as `video.*`; the `WebhookSubscription` type lists them all.
 
 ## Quick reference
 
 ```ts
-import { directory } from '@withlakeview/sdk/node';
-
-const video = await lakeview.videos.get(videoId, { include: ['renditions', 'assets'] });
+const video = await lakeview.videos.get(videoId);
 await lakeview.videos.update(videoId, { title: 'Launch', tags: video.tags }); // title and tags are required: update replaces them
 await lakeview.videos.moveToFolder(videoId, { folderId: null });
 const link = await lakeview.videos.createWatchLink(videoId, { expiry: '7d', label: 'Client' }); // link.url is shown only here
 const playback = await lakeview.videos.playback(videoId, { viewerRef: 'user-42' });
 const folder = await lakeview.folders.create({ name: 'Drafts' });
-const found = await lakeview.search.query({ q: 'pricing', language: 'en' });
+const found = await lakeview.search.query({ q: 'pricing', language: 'en' }); // found.moments
 const rows = await lakeview.stats.dailyRows({ changedSince: '2026-11-20T02:00:00Z' }).toArray();
-const exported = await lakeview.exports.video(videoId, directory('backup'), { tiers: ['renditions'] });
+const manifest = await lakeview.exports.manifestForVideo(videoId); // manifest.objects: { key, url, kind }
 const stream = await lakeview.liveStreams.reserve({ title: 'Town hall' }); // stream.ingest.streamKey is shown only here
-console.log(video.title, link.url, playback, folder.id, found, rows.length, exported.downloadedKeys, stream.id);
+console.log(video.title, link.url, playback, folder.id, found.moments.length, rows.length, manifest.objects.length, stream.id);
 ```
 
-- `videos`: `list`, `page`, `get`, `create`, `update`, `delete`, `archive`, `moveToFolder`, `renditions`, `playback`, `reprocess`, `retryFailed`, `replaceSource`, `transcript`, `correctTranscript`, `exportTranscript`, `retranscribe`, `transcribeAnyway`, `requestCaptionTranslations`, `replaceChapters`, `tags`, `renameTag`, `deleteTag`, `watchLinks`, `createWatchLink`, `revokeWatchLink`, `publicLink`, `turnOnPublicLink`, `turnOffPublicLink`, and the `preview*` calls above.
-- `folders`: `list`, `topLevel`, `inside`, `get`, `create`, `update`, `move`, `delete`, `shareLinks`, `createShareLink`, `revokeShareLink`.
+- `videos`: `list`, `get`, `create`, `update`, `delete`, `archive`, `moveToFolder`, `renditions`, `playback`, `reprocess`, `retryFailed`, `replaceSource`, `transcript`, `correctTranscript`, `exportTranscript`, `retranscribe`, `transcribeAnyway`, `requestCaptionTranslations`, `replaceChapters`, `tags`, `renameTag`, `deleteTag`, `watchLinks`, `createWatchLink`, `revokeWatchLink`, `publicLink`, `turnOnPublicLink`, `turnOffPublicLink`, and the `DryRun` calls above.
+- `folders`: `list` (`{ parentId }`: `null` for the top level, an id for the Folders inside one), `get`, `create`, `update`, `move`, `delete`, `shareLinks`, `createShareLink`, `revokeShareLink`.
 - `liveStreams`: `reserve`, `meeting`, `get`, `list`, `goLive`, `end`, `playback`, `hostPreviewGrant`, `updateScheduledStart`, `updateCustomFields`, `linkRecording`, `markNoRecording`, `restreamDestinations`, `addRestreamDestination`, `changeRestreamDestination`, `removeRestreamDestination`.
-- `liveEvents` (webinars): `list`, `get`, `create` (an `encoder` event's `meta.ingest.streamKey` is shown only here), `update`, `reschedule`, `cancel`, `registrations`, `createRegistration` (`notify: false` sends no email), `getRegistration`, `deleteRegistration`, `createGuestLink`, `revokeGuestLink`.
-- `screenings`: `create`, `list`, `get`, `update`, `cancel`, `playback`, `hlsLinks`, `createHlsLink`, `revokeHlsLink`.
-- `exports`: `video(videoId, destination, { tiers })`, `library(destination, options)` (creates and waits for a whole-library Export), `manifestForVideo(videoId)`. `directory(path)` from `@withlakeview/sdk/node` is a destination; any object with `write(key, body)` is one too.
+- `liveEvents` (webinars): `list`, `get`, `create` (an `encoder` event's `ingest.streamKey` is shown only here; `ingest` is `null` on every other answer), `update`, `reschedule`, `cancel`, `registrations`, `createRegistration` (`notify: false` sends no email), `getRegistration`, `deleteRegistration`, `createGuestLink`, `revokeGuestLink`.
+- `screenings`: `create`, `list`, `get`, `update`, `cancel`, `playback`, `hlsLinks`, `createHlsLink`.
+- `exports`: `manifestForVideo(videoId, params)` returns an `ExportManifest`; `create(params)` starts an Export of the whole library and `get(exportId)` reads it, with its `manifest` once it has `succeeded`. A manifest's `objects` each have a `key` and a short-lived `url`: download them with `fetch`. The SDK has no downloader.
 - `stats`: `dailyRows`, `liveRows`, `viewers` (cursor-paged `List`s), `totals(videoId)`.
 - `team`: `usage`, `storage`, `embedOrigins`, `addEmbedOrigin`, `removeEmbedOrigin`, `overageBudget`, `updateOverageBudgetCents`.
-- Also `assets` (`attach`, `update`, `get`, `delete`, `forVideo`), `audioTracks` (`upload`, `update`), `renditions.get`, `imports`, `search.query`, `fieldSchemas.list`, `apiTokens` (`list`, `revoke`), `capabilities.list`.
+- `uploads`: `start`, `resume`, `get`, `cancel`, `checkDuplicate`, `createSession`, `createSessionDryRun`, `resumeSession`, `finalize`.
+- `audioTracks`: `upload`, `update`, `createUpload`, `finalizeUpload`.
+- Also `assets` (`attach`, `update`, `get`, `delete`, `forVideo`), `operations` (`get`, `cancel`), `renditions.get`, `imports` (`createFromUrl`, `get`, `retry`), `search.query`, `fieldSchemas.list`, `apiTokens` (`list`, `revoke`), `capabilities.list`, `testAccounts.create`.
 
 ## Testing code that uses the SDK
 
@@ -226,4 +227,4 @@ console.log(await fake.videos.list().toArray()); // []
 ## When this is not enough
 
 - API reference and guides: `https://withlakeview.com/docs`; machine-readable index: `https://withlakeview.com/docs/llms.txt`. The live API wins over this file on any disagreement.
-- `(await lakeview.capabilities.list()).data` is what this token can do and which meters each operation counts against; `meta.plan` says whether the Plan has webinars and the Studio. Read it before driving an unfamiliar team.
+- `(await lakeview.capabilities.list()).actions` is what this token can do and which meters each operation counts against; `plan` on the same answer says whether the Plan has webinars and the Studio. Read it before driving an unfamiliar team.

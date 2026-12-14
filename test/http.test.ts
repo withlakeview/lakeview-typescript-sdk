@@ -3,10 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
-import { ApiError, InvalidArgumentError, Lakeview, TransportError } from '../src/index.ts';
-import { apiError, fakeClient, json, operationResource, videoResource } from './support/fake.ts';
-
-const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
+import { Lakeview, LakeviewError } from '../src/index.ts';
+import { apiError, fakeClient, json, videoResource } from './support/fake.ts';
 
 test('the default API address is production, and any other can be set', async () => {
   const sent: string[] = [];
@@ -28,59 +26,6 @@ test('two calls never share an idempotency key, and a caller can set one', async
   assert.match(keys[0]!, /^[0-9a-f-]{36}$/);
   assert.notEqual(keys[0], keys[1]);
   assert.equal(keys[2], 'my-key');
-});
-
-test('every try of a request carries one fresh ULID as its trace id, and another call gets another', async () => {
-  const { lakeview, sent } = fakeClient([apiError(503, 'server_error'), json({ data: videoResource('vid-1') }), json({ data: videoResource('vid-2') })]);
-  await lakeview.videos.get('vid-1');
-  await lakeview.videos.get('vid-2');
-  const ids = sent.map((request) => request.headers.get('X-Trace-Id'));
-  assert.match(ids[0]!, ULID);
-  assert.equal(ids[0], ids[1]);
-  assert.notEqual(ids[0], ids[2]);
-});
-
-test("the caller's trace id is sent, and a blank one is replaced", async () => {
-  const { lakeview, sent } = fakeClient([json({ data: videoResource('vid-1') }), json({ data: videoResource('vid-1') })]);
-  await lakeview.videos.get('vid-1', undefined, { traceId: '01JABCDEFGHJKMNPQRSTVWXYZ0' });
-  await lakeview.videos.get('vid-1', undefined, { traceId: '  ' });
-  assert.equal(sent[0]!.headers.get('X-Trace-Id'), '01JABCDEFGHJKMNPQRSTVWXYZ0');
-  assert.match(sent[1]!.headers.get('X-Trace-Id')!, ULID);
-});
-
-test('every request of one call shares its trace id: the pages of a list and the polls of a wait', async () => {
-  const page = (id: string, current: number) => json({ data: [videoResource(id)], meta: { last_page: 2, total: 2, current_page: current } });
-  const { lakeview, sent } = fakeClient([
-    page('vid-a', 1),
-    page('vid-b', 2),
-    json({ data: operationResource('op-1', 'running') }),
-    json({ data: operationResource('op-1', 'succeeded') }),
-  ]);
-  await lakeview.videos.list().toArray();
-  await lakeview.operations.wait('op-1');
-  const ids = sent.map((request) => request.headers.get('X-Trace-Id'));
-  assert.equal(ids[0], ids[1]);
-  assert.equal(ids[2], ids[3]);
-  assert.notEqual(ids[0], ids[2]);
-});
-
-test("an API error carries the trace id of the response, and its message names it", async () => {
-  const { lakeview } = fakeClient([apiError(404, 'resource_not_found', { 'X-Trace-Id': '01JSERVERSERVERSERVERSERVE' })]);
-  const error = await lakeview.videos.get('vid-1').catch((thrown) => thrown);
-  assert.ok(error instanceof ApiError);
-  assert.equal(error.traceId, '01JSERVERSERVERSERVERSERVE');
-  assert.match(error.message, /trace id 01JSERVERSERVERSERVERSERVE/);
-});
-
-test('an error without an answer, or without the header, carries the trace id that was sent', async () => {
-  const { lakeview, sent } = fakeClient([new TypeError('fetch failed'), new TypeError('fetch failed'), new TypeError('fetch failed'), apiError(404, 'resource_not_found')]);
-  const unanswered = await lakeview.videos.get('vid-1').catch((thrown) => thrown);
-  assert.ok(unanswered instanceof TransportError);
-  assert.equal(unanswered.traceId, sent[0]!.headers.get('X-Trace-Id'));
-  assert.ok(unanswered.message.includes(unanswered.traceId));
-
-  const answered = await lakeview.videos.get('vid-1').catch((thrown) => thrown);
-  assert.equal(answered.traceId, sent[3]!.headers.get('X-Trace-Id'));
 });
 
 test('the token is not in the client, its errors or anything printed from them', async () => {
@@ -124,7 +69,7 @@ test('an API request that takes longer than the time limit counts as unanswered'
   // Node 22 would exit with the limit's timer still pending, so the test holds a timer of its own.
   const alive = setTimeout(() => {}, 10_000);
   try {
-    await assert.rejects(lakeview.videos.get('vid-1'), TransportError);
+    await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'transport' });
   } finally {
     clearTimeout(alive);
   }
@@ -139,7 +84,7 @@ test("the caller's signal stops a call without another try", async () => {
       throw new TypeError('fetch failed');
     },
   ]);
-  await assert.rejects(lakeview.videos.get('vid-1', undefined, { signal: controller.signal }), /stop/);
+  await assert.rejects(lakeview.videos.get('vid-1', { signal: controller.signal }), /stop/);
   assert.equal(sent.length, 1);
 });
 
@@ -151,31 +96,18 @@ test('an API request does not follow a redirect', async () => {
   assert.equal(sent.length, 1);
 });
 
-test('a quota error carries the cost estimate from the top-level meta', async () => {
-  const cost = { meters: [{ meter: 'storage', estimated_quantity: 5, unit: 'gb' }], would_incur_overage: true, would_cross_budget: true, verdict: 'denied', reason: 'over_budget', estimated_cost: 120 };
-  const { lakeview } = fakeClient([
-    json({ errors: [{ code: 'overage_budget_exceeded' }], meta: { cost } }, 402),
-    json({ errors: [{ code: 'overage_budget_exceeded' }], meta: { cost: { verdict: 7 } } }, 402),
-  ]);
-  const error = await lakeview.videos.reprocess('vid-1').catch((thrown) => thrown);
-  assert.deepEqual(error.cost, { meters: [{ meter: 'storage', estimatedQuantity: 5, unit: 'gb' }], wouldIncurOverage: true, wouldCrossBudget: true, verdict: 'denied', reason: 'over_budget', estimatedCost: 120 });
-  const unreadable = await lakeview.videos.reprocess('vid-1').catch((thrown) => thrown);
-  assert.equal(unreadable.kind, 'overage_budget_exceeded');
-  assert.equal(unreadable.cost, null);
-});
-
 test('an id that is empty or only dots is refused before anything is sent', async () => {
   const { lakeview, sent } = fakeClient([]);
   for (const id of ['', '.', '..']) {
-    await assert.rejects(lakeview.videos.delete(id), InvalidArgumentError);
+    await assert.rejects(lakeview.videos.delete(id), { kind: 'invalid_argument' });
   }
   assert.equal(sent.length, 0);
 });
 
 test('filters are written the way the API reads them', async () => {
-  const { lakeview, sent } = fakeClient([json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: [], count: 0, index_status: 'ready', request_id: 'r-1' })]);
+  const { lakeview, sent } = fakeClient([json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: { id: 's-1', type: 'searches', attributes: {} } })]);
   await lakeview.videos
-    .list({ folderId: null, tags: ['a', 'b'], customFields: { partner: 'Acme', regions: ['eu', 'us'], featured: true, unset: undefined as unknown as string }, notMatchingFields: true, includeSubfolders: false, customFieldsMissing: [] })
+    .list({ folderId: null, tags: 'a,b', customFields: { partner: 'Acme', regions: ['eu', 'us'], featured: true, unset: undefined as unknown as string }, notMatchingFields: true, includeSubfolders: false })
     .toArray();
   assert.deepEqual([...sent[0]!.url.searchParams], [
     ['filter[folder_id]', 'null'],
@@ -187,9 +119,10 @@ test('filters are written the way the API reads them', async () => {
     ['filter[custom_fields.featured]', 'true'],
     ['page', '1'],
   ]);
-  await lakeview.folders.inside('12').toArray();
+  await lakeview.folders.list({ parentId: '12' }).toArray();
   assert.deepEqual([...sent[1]!.url.searchParams], [['filter[parent_id]', '12'], ['page', '1']]);
-  await lakeview.search.query({ q: 'pricing', videoIds: ['vid-1', 'vid-2'], relaxDedup: true });
+  // The fixture search has no attributes, so the read of the answer stops; the query is what this test is about.
+  await lakeview.search.query({ q: 'pricing', videoIds: ['vid-1', 'vid-2'], relaxDedup: true }).catch(() => {});
   assert.deepEqual([...sent[2]!.url.searchParams], [['q', 'pricing'], ['video_ids[]', 'vid-1'], ['video_ids[]', 'vid-2'], ['relax_dedup', '1']]);
 });
 
@@ -201,74 +134,11 @@ test('a body is written in the wire spelling', async () => {
   assert.equal(sent[0]!.headers.get('Content-Type'), 'application/json');
 });
 
-test('a dry run sends Prefer: dry-run and returns the cost', async () => {
-  const cost = { meters: [], would_incur_overage: false, would_cross_budget: false, verdict: 'allowed', reason: null, estimated_cost: null };
-  const { lakeview, sent } = fakeClient([json({ meta: { cost } }), json({ meta: {} })]);
-  assert.equal((await lakeview.videos.previewRetranscribe('vid-1', { language: 'it' })).verdict, 'allowed');
-  assert.equal(sent[0]!.headers.get('Prefer'), 'dry-run');
-  assert.deepEqual(JSON.parse(sent[0]!.body as string), { language: 'it' });
-  await assert.rejects(lakeview.videos.previewTranscribeAnyway('vid-1'), { kind: 'missing_field', field: 'cost' });
-});
-
-test('every write the server can price has a dry run', async () => {
-  const cost = { meters: [], would_incur_overage: false, would_cross_budget: false, verdict: 'allowed', reason: null, estimated_cost: 3 };
-  const { lakeview, sent } = fakeClient(Array.from({ length: 5 }, () => json({ meta: { cost } })));
-  const costs = [
-    await lakeview.videos.previewRetranscribe('vid-1'),
-    await lakeview.videos.previewTranscribeAnyway('vid-1'),
-    await lakeview.videos.previewRequestCaptionTranslations('vid-1', { targetLanguages: ['it', 'de'] }),
-    await lakeview.videos.previewReprocess('vid-1'),
-    await lakeview.videos.previewRetryFailed('vid-1'),
-  ];
-  assert.deepEqual(costs.map((each) => each.estimatedCost), [3, 3, 3, 3, 3]);
-  assert.deepEqual(
-    sent.map((request) => `${request.method} ${request.url.pathname} ${request.headers.get('Prefer')}`),
-    ['retranscribe', 'transcribe-anyway', 'caption-translations', 'reprocess', 'retry-failed'].map((action) => `POST /api/v1/videos/vid-1/${action} dry-run`),
-  );
-  assert.deepEqual(JSON.parse(sent[2]!.body as string), { target_languages: ['it', 'de'] });
-});
-
-test('a caption file goes up as a multipart form', async () => {
-  const asset = { id: 'as-1', type: 'assets', attributes: {} };
-  const { lakeview, sent } = fakeClient([json({ data: asset }, 201)]);
-  await lakeview.assets.attach('vid-1', 'en', { contents: 'WEBVTT', fileName: 'en.vtt' }).catch(() => {});
-  const form = sent[0]!.body as FormData;
-  assert.equal(form.get('language'), 'en');
-  const file = form.get('file') as File;
-  assert.equal(file.name, 'en.vtt');
-  assert.equal(await file.text(), 'WEBVTT');
-  assert.equal(sent[0]!.headers.get('Content-Type'), null);
-});
-
-test('a finished Operation is not asked for again, and one page of Videos reads its counts', async () => {
-  const { lakeview, sent } = fakeClient([
-    json({ data: operationResource('op-1', 'succeeded') }, 202),
-    json({ data: [videoResource('vid-a'), videoResource('vid-b')], meta: { last_page: 3, total: 5, ready_total: 4 } }),
-  ]);
-  const operation = await lakeview.videos.reprocess('vid-1');
-  assert.equal((await lakeview.operations.track(operation).wait()).id, 'op-1');
-  assert.equal(sent.length, 1);
-
-  const page = await lakeview.videos.page(2, { search: 'demo' });
-  assert.deepEqual([page.videos.map((video) => video.id), page.page, page.lastPage, page.total, page.readyTotal], [['vid-a', 'vid-b'], 2, 3, 5, 4]);
-  assert.deepEqual([...sent[1]!.url.searchParams], [['filter[search]', 'demo'], ['page', '2']]);
-});
-
-test('a wait that is not a number still pauses between polls', async () => {
-  const { lakeview, slept } = fakeClient([
-    json({ data: operationResource('op-1', 'running', { poll_after_seconds: '2s' }) }),
-    json({ data: operationResource('op-1', 'succeeded') }),
-  ]);
-  await lakeview.operations.wait('op-1');
-  assert.equal(slept.length, 1);
-  assert.ok(slept[0]! >= 2000 && slept[0]! < 3000, `slept ${slept[0]}`);
-});
-
 test('a token that cannot be a header is refused when the client is made, and the error does not show it', () => {
   for (const token of ['tok_SECRET\nVALUE', 'tok_SECRET VALUE', 'tok_SECRET\n', 'tok_SECRET\u20ac']) {
     assert.throws(
       () => new Lakeview({ token }),
-      (error: unknown) => error instanceof InvalidArgumentError && !inspect(error, { depth: 10 }).includes('tok_SECRET'),
+      (error: unknown) => error instanceof LakeviewError && error.kind === 'invalid_argument' && !inspect(error, { depth: 10 }).includes('tok_SECRET'),
     );
   }
 });
@@ -276,27 +146,9 @@ test('a token that cannot be a header is refused when the client is made, and th
 test("the caller's idempotency key is refused before anything is sent when Lakeview would not take it", async () => {
   const { lakeview, sent } = fakeClient([]);
   for (const idempotencyKey of ['', '  ', 'line\nbreak', 'k\u20ac', 'k'.repeat(256)]) {
-    await assert.rejects(lakeview.videos.delete('vid-1', { idempotencyKey }), InvalidArgumentError);
+    await assert.rejects(lakeview.videos.delete('vid-1', { idempotencyKey }), { kind: 'invalid_argument' });
   }
   assert.equal(sent.length, 0);
-});
-
-test('a trace id that is not a ULID is refused before anything is sent', async () => {
-  const { lakeview, sent } = fakeClient([]);
-  // The last is 26 Crockford characters, but a ULID starts no higher than 7.
-  for (const traceId of ['checkout-7f3a', '01JQ8Z5K3V9X2M4N6P8R0T1W3', 'bad\nid', '81JQ8Z5K3V9X2M4N6P8R0T1W3Y']) {
-    await assert.rejects(lakeview.videos.get('vid-1', undefined, { traceId }), InvalidArgumentError);
-    await assert.rejects(lakeview.videos.list(undefined, { traceId }).toArray(), InvalidArgumentError);
-    await assert.rejects(lakeview.operations.wait('op-1', { traceId }), InvalidArgumentError);
-    await assert.rejects(lakeview.uploads.start(new File(['abc'], 'clip.mp4'), { traceId }), InvalidArgumentError);
-  }
-  assert.equal(sent.length, 0);
-});
-
-test('a lower-case ULID is sent as the trace id', async () => {
-  const { lakeview, sent } = fakeClient([json({ data: videoResource('vid-1') })]);
-  await lakeview.videos.get('vid-1', undefined, { traceId: '01jq8z5k3v9x2m4n6p8r0t1w3y' });
-  assert.equal(sent[0]!.headers.get('X-Trace-Id'), '01jq8z5k3v9x2m4n6p8r0t1w3y');
 });
 
 test('an abort ends the wait before the next try at once', async () => {
@@ -308,26 +160,10 @@ test('an abort ends the wait before the next try at once', async () => {
     return new Promise(() => {});
   };
   const { lakeview, sent } = fakeClient([apiError(429, 'rate_limited', { 'Retry-After': '300' })], { sleep });
-  const call = lakeview.videos.get('vid-1', undefined, { signal: controller.signal });
+  const call = lakeview.videos.get('vid-1', { signal: controller.signal });
   await started;
   controller.abort(new Error('stop'));
   await assert.rejects(call, /stop/);
-  assert.equal(sent.length, 1);
-});
-
-test('an abort ends the wait before the next poll at once', async () => {
-  const controller = new AbortController();
-  let waiting = (): void => {};
-  const started = new Promise<void>((resolve) => (waiting = resolve));
-  const sleep = (): Promise<void> => {
-    waiting();
-    return new Promise(() => {});
-  };
-  const { lakeview, sent } = fakeClient([json({ data: operationResource('op-1', 'running', { poll_after_seconds: 300 }) })], { sleep });
-  const wait = lakeview.operations.wait('op-1', { signal: controller.signal });
-  await started;
-  controller.abort(new Error('stop'));
-  await assert.rejects(wait, /stop/);
   assert.equal(sent.length, 1);
 });
 
@@ -340,7 +176,7 @@ test("an abort ends the SDK's own timer, so nothing keeps the process waiting", 
     },
   });
   const began = Date.now();
-  await assert.rejects(lakeview.videos.get('vid-1', undefined, { signal: AbortSignal.timeout(20) }), { name: 'TimeoutError' });
+  await assert.rejects(lakeview.videos.get('vid-1', { signal: AbortSignal.timeout(20) }), { name: 'TimeoutError' });
   assert.ok(Date.now() - began < 200, `returned after ${Date.now() - began} ms`);
   assert.equal(tries, 1);
 });
@@ -360,7 +196,7 @@ test('an API error lists every entry the server sent, with the field each is abo
     new Response('<html>Bad gateway</html>', { status: 400 }),
   ]);
   const error = await lakeview.videos.update('vid-1', { title: 'x', tags: [] }).catch((thrown) => thrown);
-  assert.ok(error instanceof ApiError);
+  assert.ok(error instanceof LakeviewError);
   assert.equal(error.detail, 'The title is too long.');
   assert.deepEqual(error.errors, [
     { code: 'validation_failed', title: 'Invalid.', detail: 'The title is too long.', pointer: '/title', parameter: null },
@@ -386,4 +222,43 @@ test('an API request names the SDK and its version, except in a browser', async 
   } finally {
     Object.defineProperty(globalThis, 'navigator', runtime);
   }
+});
+
+test('a dry run sends Prefer: dry-run and reads the cost estimate', async () => {
+  const estimate = { id: 'ce-1', type: 'cost-estimates', attributes: { meters: [{ meter: 'transcription_minutes', estimated_quantity: 3, unit: 'minute' }], would_incur_overage: false, would_cross_budget: false, verdict: 'allowed', reason: null, estimated_cost: 0 } };
+  const { lakeview, sent } = fakeClient([json({ data: estimate }), json({ data: estimate })]);
+  const cost = await lakeview.videos.retranscribeDryRun('vid-1', { language: 'de' });
+  assert.equal(sent[0]!.headers.get('Prefer'), 'dry-run');
+  assert.equal(`${sent[0]!.method} ${sent[0]!.url.pathname}`, 'POST /api/v1/videos/vid-1/retranscribe');
+  assert.deepEqual(JSON.parse(sent[0]!.body as string), { language: 'de' });
+  assert.equal(cost.meters[0]!.estimatedQuantity, 3);
+  await lakeview.uploads.createSessionDryRun({ fileName: 'clip.mp4', fileSize: 10, contentType: 'video/mp4' });
+  assert.equal(sent[1]!.headers.get('Prefer'), 'dry-run');
+});
+
+test('a call that is no dry run sends no Prefer header', async () => {
+  const { lakeview, sent } = fakeClient([json({ data: videoResource('vid-1') })]);
+  await lakeview.videos.get('vid-1');
+  assert.equal(sent[0]!.headers.get('Prefer'), null);
+});
+
+test('a write that answers with many is sent once, when it is called', async () => {
+  const translation = { id: 'ct-1', type: 'caption-translations', attributes: { language: 'de', status: 'queued', detail: null } };
+  const { lakeview, sent } = fakeClient([json({ data: [translation] }, 202)]);
+  const pending = lakeview.videos.requestCaptionTranslations('vid-1', { targetLanguages: ['de'] });
+  assert.ok(pending instanceof Promise);
+  assert.deepEqual(await pending, [{ id: 'ct-1', language: 'de', status: 'queued', detail: null }]);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.method, 'POST');
+});
+
+test('a caption file goes up as the multipart form the caller built', async () => {
+  const { lakeview, sent } = fakeClient([json({ data: { id: 'as-1', type: 'assets', attributes: {} } }, 201)]);
+  const form = new FormData();
+  form.append('language', 'de');
+  form.append('file', new Blob(['WEBVTT']), 'de.vtt');
+  // The fixture Asset has no attributes, so the read of the answer stops; the request is what this test is about.
+  await lakeview.assets.attach('vid-1', form).catch(() => {});
+  assert.equal(sent[0]!.body, form);
+  assert.equal(sent[0]!.headers.get('Content-Type'), null);
 });
