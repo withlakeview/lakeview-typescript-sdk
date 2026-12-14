@@ -67,3 +67,27 @@ test('folders.get with include returns its Folders and Videos as typed records',
   assert.deepEqual(read.videos?.map((each) => [each.id, each.title]), [['vid-b', 'Second'], ['vid-a', 'Title of vid-a']]);
   assert.deepEqual(read.meta, { subfoldersCount: 2, videosCount: 2 });
 });
+
+test("the resource's own meta is read beside its attributes: a Video's actions, a listed Folder's count", async () => {
+  const folder = (id: string, meta?: object) => ({
+    id,
+    type: 'folders',
+    attributes: { team_id: '42', created_by: null, name: 'Webinars', parent_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+    ...(meta ? { meta } : {}),
+  });
+  const withoutActions: Record<string, unknown> = videoResource('vid-1');
+  delete withoutActions.meta;
+  const { lakeview } = fakeClient([
+    json({ data: videoResource('vid-1') }),
+    json({ data: withoutActions }),
+    json({ data: [folder('9', { videos_count: 12 })], meta: { last_page: 1, total: 1 } }),
+    json({ data: folder('9') }, 201),
+  ]);
+
+  assert.deepEqual((await lakeview.videos.get('vid-1')).availableActions, ['show_video', 'archive_video']);
+  await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'missing_field', field: 'available_actions', status: 200 });
+  const listed = await lakeview.folders.list().toArray();
+  assert.equal(listed[0]!.videosCount, 12);
+  // A Folder from a write carries no count.
+  assert.equal('videosCount' in (await lakeview.folders.create({ name: 'Webinars' })), false);
+});

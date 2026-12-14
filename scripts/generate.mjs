@@ -158,8 +158,24 @@ function resourceType(schema) {
     tail += doc(text, '  ');
     tail += `  ${camel(relationship.name)}?: ${relationship.many ? `${model}[]` : `${model} | null`};\n`;
   }
+  for (const entry of ownMeta(schema)) {
+    if (field(attributes, entry.name) || schema.resource.relationships.some((relationship) => relationship.name === entry.name)) {
+      throw new Error(`the resource's meta field ${entry.name} collides with an attribute or a relationship`);
+    }
+    tail += doc(entry.description, '  ');
+    tail += `  ${camel(entry.name)}${entry.required ? '' : '?'}: ${tsType(entry, '  ')};\n`;
+  }
   const body = objectType(attributes, '', '  id: string;\n');
   return tail ? `${body.slice(0, -1)}${tail}}` : body;
+}
+
+/**
+ * The fields of the `meta` a resource carries itself, which the model holds beside its
+ * attributes. A field is always sent only when the spec requires both the `meta` and the field.
+ */
+function ownMeta(schema) {
+  const meta = field(schema, 'meta');
+  return (meta?.fields ?? []).map((entry) => ({ ...entry, required: meta.required && entry.required }));
 }
 
 // --- models.ts ---------------------------------------------------------------
@@ -175,7 +191,8 @@ for (const schema of api.schemas) {
     const attributes = field(schema, 'attributes');
     if (field(attributes, 'id')) throw new Error('a resource has an attribute named id; flattening would lose it');
     models += `export interface ${model} ${resourceType(schema)}\n`;
-    shapes[model] = { o: fieldsOf(attributes), j: 1 };
+    const own = ownMeta(schema);
+    shapes[model] = { o: fieldsOf(attributes), j: 1, ...(own.length ? { t: fieldsOf({ fields: own }) } : {}) };
   } else if (schema.kind === 'object') {
     const request = model.endsWith('Params');
     models += `export interface ${model} ${objectType(schema, '', '', request)}\n`;

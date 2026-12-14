@@ -135,9 +135,9 @@ export class CapabilitiesOperations extends ResourceBase {
    * List capabilities
    *
    * Returns the actions the authenticated caller can perform and what each costs,
-   * filtered to the caller's token abilities and plan. Cross-reference these names with
-   * a resource's `meta.available_actions` to confirm both that you may perform an action
-   * and that the resource is in a state where it can run. `meta.plan` says whether your Plan
+   * filtered to the caller's token abilities and plan. Only a Video lists its actions: compare these
+   * names with the Video's `meta.available_actions` to confirm both that you may perform an
+   * action and that the Video is in a state where it can run. `meta.plan` says whether your Plan
    * has webinars (Live events) and the Studio. For a test account's key,
    * `meta.test_account` gives `expires_at`, when the account is deleted, and `claim_url`, the
    * link a person opens to keep it.

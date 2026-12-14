@@ -70,6 +70,7 @@ export function videoResource(id: string, attributes: Record<string, unknown> = 
       updated_at: '2026-01-02T00:00:00Z',
       ...attributes,
     },
+    meta: { available_actions: ['show_video', 'archive_video'] },
   };
 }
 
