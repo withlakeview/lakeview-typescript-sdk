@@ -1,6 +1,6 @@
 # Lakeview TypeScript SDK
 
-The TypeScript client for the [Lakeview](https://withlakeview.com) video API. Upload videos, manage your library, run live streams, download exports and receive webhooks, with every call and answer typed.
+The TypeScript client for the [Lakeview](https://withlakeview.com) video API. Upload videos, manage your library, run live streams and receive webhooks, with every call and answer typed. It has one method for each operation of the API, named as the API names it, and little else: sending a file in parts, reading a list page by page, retries, one error type and the webhook signature check.
 
 ## Install
 
@@ -84,16 +84,16 @@ In a browser or a Worker, pass a `File` in place of `openFile()`.
 
 ### Handle an error
 
-Every error the SDK throws extends `LakeviewError` and has a `kind`. An error answer from the API is an `ApiError`: its `kind` is the API's error code, and `errors` names each field a failed validation refused.
+The SDK throws one error type, `LakeviewError`. Its `kind` says what happened. For an error answer from the API, `kind` is the API's error code, `status` is the HTTP status, and `errors` names each field a failed validation refused.
 
 ```ts
-import { ApiError } from '@withlakeview/sdk';
+import { LakeviewError } from '@withlakeview/sdk';
 
 try {
   const video = await lakeview.videos.get(videoId);
   console.log(video.title);
 } catch (error) {
-  if (error instanceof ApiError && error.kind === 'resource_not_found') {
+  if (error instanceof LakeviewError && error.kind === 'resource_not_found') {
     console.log('No such video.');
   } else {
     throw error;
@@ -101,7 +101,7 @@ try {
 }
 ```
 
-Every error class and what it carries is in [errors.ts](https://github.com/withlakeview/lakeview-typescript-sdk/blob/main/src/errors.ts).
+Every kind and what the error carries is in [errors.ts](https://github.com/withlakeview/lakeview-typescript-sdk/blob/main/src/errors.ts).
 
 ### Go live
 
@@ -124,7 +124,7 @@ A Live Event is a webinar with its own page, where people sign up with a form. C
 const event = await lakeview.liveEvents.create({ source: 'encoder', title: 'Product launch', scheduledStartAt: '2027-01-20T15:00:00Z' });
 console.log(event.pageUrl);
 // An encoder event comes with its server address and stream key, in this answer only.
-console.log(event.meta?.ingest.serverUrl, event.meta?.ingest.streamKey);
+console.log(event.ingest?.serverUrl, event.ingest?.streamKey);
 
 // Each person gets their own join link, shown only in the answer that adds them.
 // Lakeview emails it to them unless you pass notify: false.
@@ -139,15 +139,31 @@ for await (const person of lakeview.liveEvents.registrations(event.id)) {
 
 `update()`, `reschedule()` and `cancel()` change a scheduled event. A `studio` event takes guest speakers backstage through `createGuestLink()`, and `revokeGuestLink()` turns the link off. The `live_event.*` and `registration.created` webhooks tell you when an event is scheduled, starts, ends, is cancelled or has its replay ready, and when someone signs up.
 
-### Download an export
+### Wait for an operation
 
-`exports.video()` downloads a video's source file into a folder, and with `tiers` its encoded renditions too. `exports.library()` does the same for every video you have.
+Long work, such as `videos.reprocess()`, answers at once with an Operation. Read it again with `operations.get()` until its status is no longer `queued` or `running`; `pollAfterSeconds` is how long the API asks you to wait.
 
 ```ts
-import { directory } from '@withlakeview/sdk/node';
+let operation = await lakeview.videos.reprocess(videoId);
+while (operation.status === 'queued' || operation.status === 'running') {
+  await new Promise((resolve) => setTimeout(resolve, (operation.pollAfterSeconds ?? 2) * 1000));
+  operation = await lakeview.operations.get(operation.id);
+}
+console.log(operation.status, operation.error?.reason);
+```
 
-const exported = await lakeview.exports.video(videoId, directory('backup'), { tiers: ['renditions'] });
-console.log(exported.downloadedKeys.length, 'files');
+`exports.create()` and `imports.createFromUrl()` are polled the same way, with `exports.get()` and `imports.get()`.
+
+### Export a video
+
+`exports.manifestForVideo()` lists a video's stored files, each with a `key` and a `url` that works for a limited time. Download each `url` with `fetch` and store it under its `key`. `exports.create()` starts the same for your whole library; its `manifest` is filled once the export has succeeded.
+
+```ts
+const manifest = await lakeview.exports.manifestForVideo(videoId);
+for (const object of manifest.objects) {
+  const file = await fetch(object.url);
+  console.log(object.key, object.kind, file.headers.get('content-length'));
+}
 ```
 
 ### Receive a webhook
@@ -173,7 +189,7 @@ A delivery sent twice passes both times, so ignore an event you have already han
 
 ### Everything else
 
-Folders, search, screenings, imports, stats, captions and waiting on an operation work the same way. Each is a property of the client, and your editor shows every method with its documentation.
+Folders, search, screenings, imports, stats and captions work the same way. Each is a property of the client, and your editor shows every method with its documentation.
 
 ## Good to know
 
@@ -181,13 +197,9 @@ Folders, search, screenings, imports, stats, captions and waiting on an operatio
 
 A request is tried up to 3 times when the API says the error can be retried, or when no answer arrives. Every write carries one idempotency key across its tries, so a retry never applies a change twice. Only the last failure is thrown.
 
-### Trace ids
+### What a call would cost
 
-Every API request carries an `X-Trace-Id` header. A failed call has the id in `error.traceId` and in its message: quote it when you write to support. To follow a call through your own logs, pass your own id, which must be a ULID: the SDK refuses anything else, because Lakeview would replace it with an id of its own.
-
-```ts
-await lakeview.videos.get(videoId, undefined, { traceId: '01JQ8Z5K3V9X2M4N6P8R0T1W3Y' });
-```
+A call that costs money has a twin whose name ends in `DryRun`, such as `videos.reprocessDryRun()`. It takes the same arguments, starts nothing and returns a `CostEstimate`.
 
 ### Optional and null fields
 
@@ -205,9 +217,9 @@ await lakeview.screenings.update(screeningId, { title: 'Launch day', label: null
 | `baseUrl` | The API address, version included. Defaults to `https://withlakeview.com/api/v1`. |
 | `fetch` | Used in place of the runtime's own `fetch`, for a proxy or a test. |
 | `timeoutMs` | How long one try of an API request may take. Defaults to 8000. |
-| `sleep` | Used in place of a real wait between tries and polls, for a test. |
+| `sleep` | Used in place of a real wait between tries, for a test. |
 
-Each call also takes its own options as the last argument: `signal` to stop it, `traceId`, and `idempotencyKey` to repeat a write safely from another process.
+Each call also takes its own options as the last argument: `signal` to stop it, and `idempotencyKey` to repeat a write safely from another process.
 
 ### Testing your app
 

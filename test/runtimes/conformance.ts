@@ -13,4 +13,4 @@ for (const kase of cases) {
   }
 }
 console.log(`conformance: ${cases.length - failed} of ${cases.length} cases passed`);
-process.exit(failed > 0 || cases.length < 189 ? 1 : 0);
+process.exit(failed > 0 || cases.length < 168 ? 1 : 0);

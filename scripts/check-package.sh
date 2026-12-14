@@ -40,27 +40,27 @@ JSON
 npm install --silent --no-audit --no-fund --ignore-scripts "$tarball" >/dev/null
 
 cat >run.mjs <<'JS'
-import { ApiError, Lakeview, verifyWebhookSignature } from '@withlakeview/sdk';
-import { directory, openFile } from '@withlakeview/sdk/node';
+import { Lakeview, LakeviewError, verifyWebhookSignature } from '@withlakeview/sdk';
+import { openFile } from '@withlakeview/sdk/node';
 
 const lakeview = new Lakeview({
   token: 't',
   fetch: async () => new Response(JSON.stringify({ errors: [{ code: 'resource_not_found' }] }), { status: 404 }),
 });
 const error = await lakeview.videos.get('vid-1').catch((thrown) => thrown);
-if (!(error instanceof ApiError) || error.kind !== 'resource_not_found') throw new Error('the installed package did not answer as expected');
+if (!(error instanceof LakeviewError) || error.kind !== 'resource_not_found') throw new Error('the installed package did not answer as expected');
 if ((await verifyWebhookSignature('{}', 'nope', 'secret')) !== false) throw new Error('the webhook check passed a bad signature');
-if (typeof directory !== 'function' || typeof openFile !== 'function') throw new Error('the node entry point is incomplete');
+if (typeof openFile !== 'function') throw new Error('the node entry point is incomplete');
 JS
 node run.mjs
 
 cat >check.ts <<'TS'
-import { Lakeview, type ExportDestination, type Video } from '@withlakeview/sdk';
-import { directory, openFile } from '@withlakeview/sdk/node';
+import { Lakeview, type UploadSource, type Video } from '@withlakeview/sdk';
+import { openFile } from '@withlakeview/sdk/node';
 
 const lakeview = new Lakeview({ token: 't' });
 export const video: Promise<Video> = lakeview.videos.get('vid-1');
-export const destination: ExportDestination = directory('./out');
+export const source: Promise<UploadSource> = openFile('./clip.mp4');
 export const upload = async () => lakeview.uploads.start(await openFile('./clip.mp4'));
 TS
 cat >tsconfig.json <<'JSON'
