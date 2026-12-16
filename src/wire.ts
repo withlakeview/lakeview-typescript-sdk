@@ -2,13 +2,15 @@ import { LakeviewError } from './errors.ts';
 
 /**
  * How one wire value becomes its model and back.
- * - `o`: an object with known keys. Each has flags (1: the API always sends it, 2: it may be null) and the shape of its value.
+ * - `o`: an object with known keys. Each has flags (1: the API always sends it, 2: it may be null, 4: it holds a credential) and the shape of its value.
  *   `j` marks a JSON:API resource, whose keys sit under `attributes`; `t` has the keys of the `meta` the resource carries itself.
  * - `l`: a list. `m`: a map whose keys are data and stay as they are. `r`: another shape, by name.
  * A null shape is a value copied as it is.
  */
+type Fields = Record<string, [flags: number, shape: Shape | null]>;
+
 export type Shape =
-  | { o: Record<string, [flags: number, shape: Shape | null]>; j?: 1; t?: Record<string, [flags: number, shape: Shape | null]> }
+  | { o: Fields; j?: 1; t?: Fields }
   | { l: Shape }
   | { m: Shape | null }
   | { r: string }
@@ -30,6 +32,30 @@ export interface OperationSpec {
 
 const ALWAYS_SENT = 1;
 const NULLABLE = 2;
+const CREDENTIAL = 4;
+
+/** The method `console.log` and `util.inspect` call to print an object, on Node, Bun and Deno. */
+const PRINT = Symbol.for('nodejs.util.inspect.custom');
+
+type Inspect = (value: unknown, options: object) => string;
+
+/**
+ * Keeps the credentials of a model out of what `console.log` prints for it:
+ * a stream key or a one-time token in a debug line would end up in the caller's
+ * logs. The fields stay readable and are still written by `JSON.stringify`.
+ */
+function hideCredentials(model: Record<string, unknown>, fields: Fields): void {
+  const keys = Object.keys(fields).filter((key) => fields[key]![0] & CREDENTIAL).map(camelCase);
+  if (keys.length === 0) return;
+  // Not enumerable, so the method is no key of the model: it is not copied by a spread or written as JSON.
+  Object.defineProperty(model, PRINT, {
+    value(this: Record<string, unknown>, depth: number, options: object, inspect: Inspect): string {
+      const printed = { ...this };
+      for (const key of keys) if (typeof printed[key] === 'string') printed[key] = '[hidden]';
+      return inspect(printed, { ...options, depth });
+    },
+  });
+}
 
 export const camelCase = (name: string): string => name.replace(/[_-]+([a-z0-9])/g, (_, char: string) => char.toUpperCase());
 
@@ -72,6 +98,7 @@ export class Wire {
     for (const [key, sent] of Object.entries(value)) {
       if (!Object.hasOwn(shape.o, key)) model[camelCase(key)] = sent;
     }
+    hideCredentials(model, shape.o);
     return model;
   }
 
@@ -94,6 +121,8 @@ export class Wire {
       const meta = this.read({ o: shape.t }, isObject(resource.meta) ? resource.meta : {}, status);
       if (isObject(meta)) Object.assign(model, meta);
     }
+    // The spread above made a new object, so the attributes' credentials are hidden again on this one.
+    if (shape && 'o' in shape) hideCredentials(model, shape.o);
     // Resources inside `included` keep their own relationships unread, so two that name each other cannot loop.
     if (included && isObject(resource.relationships)) {
       for (const [key, relationship] of Object.entries(resource.relationships)) {
@@ -175,7 +204,11 @@ export function queryPairs(spec: OperationSpec, params: Record<string, unknown>)
   for (const [key, [wire, kind]] of Object.entries(spec.query)) {
     const value = params[key];
     if (value === undefined) continue;
-    if (kind === 'map') {
+    if (kind === 'csv') {
+      // The API takes the list as one value. An empty value is refused, so an empty list is no parameter.
+      const words = Array.isArray(value) ? value.join(',') : String(value);
+      if (words !== '') pairs.push([wire, words]);
+    } else if (kind === 'map') {
       if (!isObject(value)) continue;
       for (const [field, fieldValue] of Object.entries(value)) {
         const name = wire.replace('<key>', field);

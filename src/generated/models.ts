@@ -193,7 +193,7 @@ export interface AudioTrack {
   isPlayable: boolean;
 }
 
-/** What a Broadcast shows: a meeting fed in live, the Studio, where the Host and guests go live from the browser, the Host's own encoder (such as OBS) sending to Lakeview, or, for Simulive, a ready Video of the Organization's Lakeview team played at the published time. */
+/** What a Broadcast shows: a meeting fed in live, the Studio, where the Host and guests go live from the browser, the Host's own encoder (such as OBS) sending to Lakeview, or, for Simulive, a ready Video of the Team played at the published time. */
 export type BroadcastSource = "meeting" | "video" | "studio" | "encoder";
 
 export interface Capability {
@@ -631,12 +631,7 @@ export interface CreatedFolderShareLink {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /**
    * The name you gave the Folder Share Link, to tell your links apart, or null if none was
    * given.
@@ -669,12 +664,7 @@ export interface CreatedWatchLink {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /**
    * The name you gave the Watch Link, to tell your links apart, or null if none was
    * given.
@@ -848,12 +838,7 @@ export interface ExportOperation {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /** The kind of Operation. Always `export`. */
   type: "export";
   /** Where the export is: `queued`, `running`, `succeeded` or `failed`. */
@@ -1118,12 +1103,7 @@ export interface Folder {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /** The Folder's name, shown in the library. */
   name: string;
   /** The Folder this one is inside, or null at the top level of the library. */
@@ -1152,12 +1132,7 @@ export interface FolderShareLink {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /**
    * The name you gave the Folder Share Link, to tell your links apart, or null if none was
    * given.
@@ -1184,12 +1159,7 @@ export interface HlsLink {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /** The Screening the link plays. */
   screeningId: string;
   /** The name you gave the link, or null if none was given. */
@@ -1227,12 +1197,7 @@ export interface ImportOperation {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /** The kind of Operation. Always `import`. */
   type: "import";
   /** Where the import is: `queued`, `running`, `succeeded` or `failed`. */
@@ -1485,12 +1450,7 @@ export interface LiveStreamCredential {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /** The stream's name, shown on its watch page. */
   title: string;
   /**
@@ -1679,12 +1639,7 @@ export interface LiveStream {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /** The stream's name, shown on its watch page. */
   title: string;
   /**
@@ -1830,6 +1785,14 @@ export interface LiveStream {
    * time the feed connects.
    */
   restreamDestinations: Record<string, unknown>[];
+}
+
+/** Who made a record: a `user` (a person in the dashboard) or an `api_key` (an API Token), with its ID. */
+export interface Maker {
+  /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
+  type: "user" | "api_key";
+  /** The ID of that person or API Token. */
+  id: string;
 }
 
 /**
@@ -2029,12 +1992,7 @@ export interface PublicLink {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /**
    * The link anyone can watch the Video with, on the viewing address. It stays the same
    * until the public link is turned off.
@@ -2497,12 +2455,7 @@ export interface Tag {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /**
    * The tag in its cleaned form: lowercase, with words joined by hyphens. Pass it to
    * `filter[tags]` on the video list.
@@ -2828,12 +2781,7 @@ export interface UploadSession {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /** The name of the file being uploaded, as you gave it. */
   fileName: string;
   /** The media type of the file being uploaded. */
@@ -2936,12 +2884,7 @@ export interface Video {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /** The Video's title. */
   title: string;
   /** A longer description of the Video, or null if none was given. */
@@ -3124,12 +3067,7 @@ export interface WatchLink {
    * Who made this: a `user` (a person in the dashboard) or an `api_key` (an API Token),
    * with its ID. Null once that person or token has been deleted.
    */
-  createdBy: {
-    /** What the Maker is: `user` for a person in the dashboard, `api_key` for an API Token. */
-    type: "user" | "api_key";
-    /** The ID of that person or API Token. */
-    id: string;
-  } | null;
+  createdBy: Maker | null;
   /**
    * The name you gave the Watch Link, to tell your links apart, or null if none was
    * given.
@@ -3234,7 +3172,7 @@ export interface WebhookEndpointParams {
    * lifecycle event. `*` leaves out `operation.succeeded` and `operation.failed`: add
    * `operation.*` or name the one you want.
    */
-  subscriptions: ("*" | "video.*" | "upload.*" | "processing.*" | "livestream.*" | "screening.*" | "live_event.*" | "registration.*" | "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created" | "operation.*" | "operation.succeeded" | "operation.failed")[];
+  subscriptions: WebhookSubscription[];
   /** `active` to send events here, `disabled` to stop. Defaults to `active`. */
   status?: WebhookEndpointStatus;
 }
@@ -3275,3 +3213,9 @@ export interface WebhookEndpoint {
 
 /** Whether a webhook endpoint receives deliveries. An `active` endpoint receives every event its subscriptions match. A `disabled` endpoint receives nothing until you enable it again, but keeps its URL, secret and subscriptions, so you can pause an endpoint without deleting it. Lakeview also disables an endpoint itself when many deliveries in a row have failed every retry. */
 export type WebhookEndpointStatus = "active" | "disabled";
+
+/** The name of an event Lakeview sends to a webhook endpoint. */
+export type WebhookEvent = "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created";
+
+/** What a webhook endpoint subscribes to: one event by name, a family wildcard such as `livestream.*`, or `*` for every lifecycle event. */
+export type WebhookSubscription = "*" | "video.*" | "upload.*" | "processing.*" | "livestream.*" | "screening.*" | "live_event.*" | "registration.*" | "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created" | "operation.*" | "operation.succeeded" | "operation.failed";

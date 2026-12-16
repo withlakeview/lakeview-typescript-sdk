@@ -88,13 +88,13 @@ function notNull(type, indent) {
 
 // --- wire shapes -----------------------------------------------------------
 // A shape says how to turn one wire value into its model and back: which keys
-// an object has, which of them the API always sends, and where maps with
-// caller-chosen keys sit, so those keys are left as they are.
+// an object has, which of them the API always sends, which hold a credential,
+// and where maps with caller-chosen keys sit, so those keys are left as they are.
 
 function fieldsOf(type) {
   const fields = {};
   for (const entry of type.fields) {
-    const flags = (entry.required ? 1 : 0) | (entry.nullable ? 2 : 0);
+    const flags = (entry.required ? 1 : 0) | (entry.nullable ? 2 : 0) | (entry.secret ? 4 : 0);
     fields[entry.name] = [flags, shapeOf(entry)];
   }
   return fields;
@@ -193,6 +193,8 @@ function queryOf(operation) {
       key = camel(wire.replace(/^filter\[(.*)\.<key>\]$/, '$1'));
       kind = 'map';
       type = 'Record<string, string | number | boolean | string[]>';
+    } else if (parameter.comma_list) {
+      kind = 'csv';
     } else if (parameter.kind === 'array') {
       kind = 'rep';
     } else if (parameter.enum?.join() === 'true') {
@@ -216,9 +218,12 @@ function resultOf(answer) {
 function bodyOf(body) {
   if (!body) return null;
   const multipart = body.content_type === 'multipart/form-data';
-  const fields = (body.kind === 'ref' ? schemas[body.schema] : body).fields ?? [];
+  const schema = body.kind === 'ref' ? schemas[body.schema] : body;
+  const fields = schema.fields ?? [];
   return {
     multipart,
+    // Null for a body that is no JSON object, which has no keys to tell from query parameters.
+    keys: !multipart && schema.kind === 'object' ? fields.map((entry) => camel(entry.name)) : null,
     shape: multipart ? null : shapeOf(body),
     type: multipart ? 'FormData' : prefixModels(tsType(body, '  ')),
     required: body.required || fields.some((entry) => entry.required),
@@ -287,16 +292,18 @@ for (const resource of resourceNames) {
 
     const args = operation.pathParams.map((param) => `${param}: string`);
     const hasQuery = operation.query.length > 0;
-    // The SDK sends `params` either as the query or as the body, never split between the two.
-    if (hasQuery && operation.body) throw new Error(`${operation.id} takes query parameters and a body`);
     let paramsType = null;
     if (hasQuery) {
       paramsType = `${pascal(resource)}${pascal(name)}Params`;
       if (paramTypes.includes(`export type ${paramsType} =`)) throw new Error(`${paramsType} is named twice`);
+      // One `params` object carries both. The SDK sends each query parameter in the address and every other key as the body, so no key may mean both.
+      const shared = operation.query.find((entry) => operation.body?.keys?.includes(entry.key));
+      if (operation.body && !operation.body.keys) throw new Error(`${operation.id} takes query parameters and a body that is no JSON object`);
+      if (shared) throw new Error(`${operation.id} has a query parameter and a body field that are both ${shared.key}`);
       const fields = operation.query
         .map((entry) => `${doc(entry.description, '  ')}  ${entry.key}${entry.required ? '' : '?'}: ${entry.type};\n`)
         .join('');
-      paramTypes += `\nexport type ${paramsType} = {\n${fields}};\n`;
+      paramTypes += `\nexport type ${paramsType} = ${operation.body ? `${operation.body.type} & ` : ''}{\n${fields}};\n`;
     } else if (operation.body) {
       paramsType = operation.body.type;
     }

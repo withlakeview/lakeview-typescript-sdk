@@ -66,6 +66,15 @@ for await (const video of lakeview.videos.list()) {
 }
 ```
 
+### Get related resources in the same call
+
+Pass `include` to a call that answers with a Video or a Folder, and the related resources come back on the answer. Your editor shows which names each call takes.
+
+```ts
+const withFiles = await lakeview.videos.get(videoId, { include: ['renditions', 'folder'] });
+console.log(withFiles.folder?.name, withFiles.renditions?.map((rendition) => rendition.resolutionLabel));
+```
+
 ### Show upload progress
 
 `onProgress` is called after each part. Return `false` from it to pause the upload, and continue later with `uploads.resume()`.
@@ -209,6 +218,10 @@ In an answer, a field the API has no value for is `null`. In a request, leave a 
 await lakeview.screenings.update(screeningId, { title: 'Launch day', label: null });
 ```
 
+### Credentials in your logs
+
+Some answers hold a credential: a test account's token, a stream key, a webhook signing secret, a person's join link, a signed playback address. When you print such an answer with `console.log` on Node, Bun or Deno, the SDK prints `[hidden]` in place of the credential, so it does not end up in your logs by accident. The field itself is unchanged: `account.token` reads the token, and `JSON.stringify(account)` writes it.
+
 ### Client options
 
 | Option | Purpose |
@@ -219,7 +232,7 @@ await lakeview.screenings.update(screeningId, { title: 'Launch day', label: null
 | `timeoutMs` | How long one try of an API request may take. Defaults to 8000. |
 | `sleep` | Used in place of a real wait between tries, for a test. |
 
-Each call also takes its own options as the last argument: `signal` to stop it, and `idempotencyKey` to repeat a write safely from another process.
+Each call also takes its own options as the last argument: `signal` to stop it, and `idempotencyKey` to repeat a write safely from another process. A call that takes parameters takes them before the options, so `videos.reprocess(videoId, undefined, { signal })` passes options and no parameters.
 
 ### Testing your app
 

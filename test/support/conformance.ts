@@ -7,6 +7,7 @@ import {
   type AddLiveEventRegistrationParams,
   type UploadProgress,
   type UploadSource,
+  type VideosListParams,
 } from '../../src/index.ts';
 
 export interface Exchange {
@@ -187,7 +188,7 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
     case 'videos.renditions':
       return ids(lakeview.videos.renditions(args.video_id as string));
     case 'videos.list':
-      return ids(lakeview.videos.list());
+      return ids(lakeview.videos.list(defined({ tags: args.tags, include: args.include }) as VideosListParams));
     case 'stats.dailyRows':
       return ids(lakeview.stats.dailyRows());
     case 'uploads.start':

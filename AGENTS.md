@@ -20,6 +20,7 @@ TypeScript SDK for Lakeview's `/api/v1`. It has no runtime dependencies: built-i
 - Coding standards: `.ai/rules/app.md` (`src/**`), `.ai/rules/tests.md` (`test/**`), `.ai/rules/comments.md` (`src/**`, `test/**`, `scripts/**`), `.ai/rules/domain-language.md` (`src/**`, `test/**`).
 - Source is written in TypeScript that Node can run by stripping the types: no enums, no parameter properties, no namespaces, and relative imports end in `.ts`.
 - Every exported name is used by outside callers. A change that breaks a caller is `feat!` and raises the minor version while the version is 0.x.
+- A field `api.json` marks `secret` holds a credential. `src/wire.ts` keeps it out of what `console.log` prints for an answer, from the flag the generator writes into the field's shape. Nothing decides this from a field's name.
 - The API token never appears in an error, a log or anything printed from the client. A presigned URL's query string never does either, and a storage request never carries the token or follows a redirect.
 - A new dependency needs a reason in the pull request. A runtime dependency needs the owner's word.
 - Nobody publishes, tags or changes the repo's visibility except through `scripts/release.sh`, run by a maintainer.
