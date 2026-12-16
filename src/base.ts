@@ -31,6 +31,9 @@ export class ResourceBase {
       request.form = params;
     } else if (params) {
       request.query = [...queryPairs(spec, params as Record<string, unknown>), ...paging];
+      // Without a body, a key that is no query parameter would be dropped unseen. The usual cause is request options passed in the place of the parameters.
+      const stray = spec.body === undefined ? Object.keys(params).find((key) => !Object.hasOwn(spec.query, key)) : undefined;
+      if (stray !== undefined) throw new LakeviewError('invalid_argument', `${stray} is not a parameter of this call. Request options go in the argument after the parameters.`);
       if (spec.body !== undefined && spec.body !== 'multipart') {
         // A query parameter left in the body would be sent twice, and the API refuses a body key it does not know.
         const body = Object.fromEntries(Object.entries(params).filter(([key]) => !Object.hasOwn(spec.query, key)));

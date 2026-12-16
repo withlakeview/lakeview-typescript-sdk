@@ -27,7 +27,7 @@ Helpers that are gone
 Arguments
 
 - Every id is passed as a `string`. `folderId`, `parentId` and `fieldSchemaId` in a request, a Folder's id in a path and an upload's `folderId` no longer take a `number`.
-- These calls take their parameters before the request options, because they now take `include`: `videos.archive()`, `videos.reprocess()`, `videos.retryFailed()`, `videos.transcribeAnyway()`, `operations.get()` and `operations.cancel()`. Where you passed options as the second argument, pass them as the third: `videos.reprocess(id, undefined, { signal })`.
+- These calls take their parameters before the request options, because they now take `include`: `videos.archive()`, `videos.reprocess()`, `videos.retryFailed()`, `videos.transcribeAnyway()`, `operations.get()` and `operations.cancel()`. Where you passed options as the second argument, pass them as the third: `videos.reprocess(id, undefined, { signal })`. Options left in the old place throw an `invalid_argument` error before anything is sent.
 - `include`, the `origin` filter of `videos.list()` and `tiers` of `exports.manifestForVideo()` are typed as lists of the words the API takes, where they were `string[]`. A word the API does not take no longer compiles.
 
 Answers
@@ -46,7 +46,8 @@ Answers
 
 ### Added
 
-- `include` on every call whose answer can carry related resources: the reads and writes of Videos and Folders, `uploads.finalize()`, and the calls that answer with an Operation. Pass a list, `videos.get(id, { include: ['renditions', 'folder'] })`, and read the related resources from the answer. On a write, `include` goes in the same object as the body's fields.
+- `include` on every call that answers with a Video or a Folder, `uploads.finalize()` included. Pass a list, `videos.get(id, { include: ['renditions', 'folder'] })`, and read the related resources from the answer. On a write, `include` goes in the same object as the body's fields. The calls that answer with an Operation take `include: ['subject']` too, but the API's spec does not describe an Operation's `subject` yet, so the `Operation` type has no such property.
+- A call without a body refuses a key that is none of its parameters with an `invalid_argument` error, where it was dropped.
 - A list the API takes as one value with commas (`include`, `tags`, `customFieldsMissing`, `origin`, `tiers`) is passed as an array. An empty array sends nothing.
 - A field that holds a credential is left out of what `console.log` and `util.inspect` print for an answer, on Node, Bun and Deno: an API token, a stream key, a signing secret, a join link, a signed playback address. `[hidden]` is printed in its place. The field itself is unchanged: read it and store it as before, and `JSON.stringify` still writes it. Which fields these are comes from the API's spec.
 - A Video has `availableActions`: the actions it can take now, each named by the `id` of a capability.

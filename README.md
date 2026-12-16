@@ -68,7 +68,7 @@ for await (const video of lakeview.videos.list()) {
 
 ### Get related resources in the same call
 
-Pass `include` to a call that answers with a Video, a Folder or an Operation, and the related resources come back on the answer. Your editor shows which names each call takes.
+Pass `include` to a call that answers with a Video or a Folder, and the related resources come back on the answer. Your editor shows which names each call takes.
 
 ```ts
 const withFiles = await lakeview.videos.get(videoId, { include: ['renditions', 'folder'] });

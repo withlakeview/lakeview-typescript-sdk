@@ -206,7 +206,8 @@ export function queryPairs(spec: OperationSpec, params: Record<string, unknown>)
     if (value === undefined) continue;
     if (kind === 'csv') {
       // The API takes the list as one value. An empty value is refused, so an empty list is no parameter.
-      if (Array.isArray(value) && value.length > 0) pairs.push([wire, value.join(',')]);
+      const words = Array.isArray(value) ? value.join(',') : String(value);
+      if (words !== '') pairs.push([wire, words]);
     } else if (kind === 'map') {
       if (!isObject(value)) continue;
       for (const [field, fieldValue] of Object.entries(value)) {

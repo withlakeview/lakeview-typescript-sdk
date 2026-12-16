@@ -146,6 +146,20 @@ test('a write sends its query parameters in the address and the rest as the body
   assert.equal(sent[1]!.url.search, '');
 });
 
+test('a key that is no parameter of a call without a body is refused before anything is sent', async () => {
+  const { lakeview, sent } = fakeClient([]);
+  // Request options passed where the parameters go would otherwise be dropped, and the write sent without the caller's key.
+  const options = { idempotencyKey: 'reprocess-1' } as object;
+  await assert.rejects(lakeview.videos.reprocess('vid-1', options), { kind: 'invalid_argument', message: /idempotencyKey is not a parameter of this call/ });
+  assert.equal(sent.length, 0);
+});
+
+test('a comma list given as one string is sent as it is', async () => {
+  const { lakeview, sent } = fakeClient([json({ data: [], meta: { last_page: 1, total: 0 } })]);
+  await lakeview.videos.list({ tags: 'a,b' as unknown as string[] }).toArray();
+  assert.deepEqual([...sent[0]!.url.searchParams], [['filter[tags]', 'a,b'], ['page', '1']]);
+});
+
 test('a token that cannot be a header is refused when the client is made, and the error does not show it', () => {
   for (const token of ['tok_SECRET\nVALUE', 'tok_SECRET VALUE', 'tok_SECRET\n', 'tok_SECRET\u20ac']) {
     assert.throws(

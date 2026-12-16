@@ -28,7 +28,7 @@ Every part of the API is a property of the client: `apiTokens`, `assets`, `audio
 
 Every method takes, as its last argument, per-call `RequestOptions`: `signal` (an `AbortSignal`) and `idempotencyKey`. A method with parameters takes them before the options, also when they are optional: `videos.archive(videoId, undefined, { signal })`.
 
-A call that answers with a Video, a Folder or an Operation takes `include`, a list of the related resources to return on the answer: `videos.get(videoId, { include: ['renditions', 'folder'] })`. On a write, `include` goes in the same object as the body's fields.
+A call that answers with a Video or a Folder takes `include`, a list of the related resources to return on the answer: `videos.get(videoId, { include: ['renditions', 'folder'] })`. On a write, `include` goes in the same object as the body's fields.
 
 A field that holds a credential (`TestAccount.token`, `ingest.streamKey`, `signingSecret`, `joinUrl`, a playback address) prints as `[hidden]` when the answer goes through `console.log` on Node, Bun or Deno. Read the field itself to get the value.
 
