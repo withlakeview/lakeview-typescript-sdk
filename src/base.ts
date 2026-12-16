@@ -31,7 +31,11 @@ export class ResourceBase {
       request.form = params;
     } else if (params) {
       request.query = [...queryPairs(spec, params as Record<string, unknown>), ...paging];
-      if (spec.body !== undefined && spec.body !== 'multipart') request.json = wire.write(spec.body, params);
+      if (spec.body !== undefined && spec.body !== 'multipart') {
+        // A query parameter left in the body would be sent twice, and the API refuses a body key it does not know.
+        const body = Object.fromEntries(Object.entries(params).filter(([key]) => !Object.hasOwn(spec.query, key)));
+        request.json = wire.write(spec.body, body);
+      }
     }
     return this.http.send(request, options);
   }

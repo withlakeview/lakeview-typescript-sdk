@@ -64,7 +64,7 @@ if command -v wrangler >/dev/null; then
       const result = JSON.parse(require("fs").readFileSync(0, "utf8"));
       for (const [id, problems] of Object.entries(result.failures)) console.error(`${id}\n  ${problems.join("\n  ")}`);
       console.log(`conformance: ${result.ran - result.failed} of ${result.ran} cases passed (${result.cases - result.ran} of ${result.cases} need a file system)`);
-      process.exit(result.failed > 0 || result.ran < 167 ? 1 : 0);
+      process.exit(result.failed > 0 || result.ran < 168 ? 1 : 0);
     ' || failed=1
   fi
   rm -f "$log"

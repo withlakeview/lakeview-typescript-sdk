@@ -245,7 +245,7 @@ export class FoldersOperations extends ResourceBase {
    * lowercase words joined by hyphens. If a Folder with that name already exists in the
    * same place, it is returned with 200 instead of a new one with 201.
    */
-  create(params: M.CreateFolderParams, options?: RequestOptions): Promise<M.Folder> {
+  create(params: FoldersCreateParams, options?: RequestOptions): Promise<M.Folder> {
     return this.sendOne(OPS.foldersStore, [], params, options);
   }
 
@@ -260,8 +260,8 @@ export class FoldersOperations extends ResourceBase {
    * Folder's id. `include` accepts only `parent`, `subfolders` and `videos`; a nested include
    * such as `subfolders.videos` returns 422.
    */
-  get(folderId: string, options?: RequestOptions): Promise<M.Folder> {
-    return this.sendOne(OPS.foldersShow, [folderId], undefined, options);
+  get(folderId: string, params?: FoldersGetParams, options?: RequestOptions): Promise<M.Folder> {
+    return this.sendOne(OPS.foldersShow, [folderId], params, options);
   }
 
   /**
@@ -270,7 +270,7 @@ export class FoldersOperations extends ResourceBase {
    * The new name is normalized the same way as on create. A name another Folder in the same
    * place already has returns 422.
    */
-  update(folderId: string, params: M.RenameFolderParams, options?: RequestOptions): Promise<M.Folder> {
+  update(folderId: string, params: FoldersUpdateParams, options?: RequestOptions): Promise<M.Folder> {
     return this.sendOne(OPS.foldersUpdate, [folderId], params, options);
   }
 
@@ -292,7 +292,7 @@ export class FoldersOperations extends ResourceBase {
    * top level when `parent_id` is null. Moving a Folder inside itself or one of its own
    * Folders, or next to a Folder with the same name, returns 422.
    */
-  move(folderId: string, params: M.MoveFolderParams, options?: RequestOptions): Promise<M.Folder> {
+  move(folderId: string, params: FoldersMoveParams, options?: RequestOptions): Promise<M.Folder> {
     return this.sendOne(OPS.foldersParentUpdate, [folderId], params, options);
   }
 }
@@ -668,8 +668,8 @@ export class OperationsOperations extends ResourceBase {
    * Returns the Operation's status, progress, result or error, and how long to wait before
    * polling again. Once it has finished, it also returns what the work cost.
    */
-  get(operationId: string, options?: RequestOptions): Promise<M.Operation> {
-    return this.sendOne(OPS.operationsShow, [operationId], undefined, options);
+  get(operationId: string, params?: OperationsGetParams, options?: RequestOptions): Promise<M.Operation> {
+    return this.sendOne(OPS.operationsShow, [operationId], params, options);
   }
 
   /**
@@ -679,8 +679,8 @@ export class OperationsOperations extends ResourceBase {
    * Operation, so you can keep polling until it shows `cancelled`. If the workers can't be
    * reached, this returns a server error you can retry, so a failed cancel is never silent.
    */
-  cancel(operationId: string, options?: RequestOptions): Promise<M.Operation> {
-    return this.sendOne(OPS.operationsCancel, [operationId], undefined, options);
+  cancel(operationId: string, params?: OperationsCancelParams, options?: RequestOptions): Promise<M.Operation> {
+    return this.sendOne(OPS.operationsCancel, [operationId], params, options);
   }
 }
 
@@ -1027,7 +1027,7 @@ export class UploadsOperations extends ResourceBase {
    * Video and starts processing it. Returns the Video. Poll the Video, or its Operation, to
    * see how processing ends.
    */
-  finalize(uploadSessionId: string, params: M.FinalizeUploadSessionParams, options?: RequestOptions): Promise<M.Video> {
+  finalize(uploadSessionId: string, params: UploadsFinalizeParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.uploadsFinalize, [uploadSessionId], params, options);
   }
 
@@ -1143,12 +1143,12 @@ export class VideosOperations extends ResourceBase {
    * spending limit with the transcription provider is reached, you get a 503
    * `provider_budget_exhausted` with a Retry-After delay, and nothing changes.
    */
-  retranscribe(videoId: string, params?: M.RetranscribeParams, options?: RequestOptions): Promise<M.Video> {
+  retranscribe(videoId: string, params?: VideosRetranscribeParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.videosRetranscribe, [videoId], params, options);
   }
 
   /** What `retranscribe()` with the same arguments would cost. Nothing is changed. */
-  retranscribeDryRun(videoId: string, params?: M.RetranscribeParams, options?: RequestOptions): Promise<M.CostEstimate> {
+  retranscribeDryRun(videoId: string, params?: VideosRetranscribeDryRunParams, options?: RequestOptions): Promise<M.CostEstimate> {
     return this.sendOne(OPS.videosRetranscribeDryRun, [videoId], params, options);
   }
 
@@ -1202,13 +1202,13 @@ export class VideosOperations extends ResourceBase {
    * `provider_budget_exhausted` with a Retry-After delay (the time until midnight UTC when the daily ceiling is what was reached), and nothing starts. While AI is
    * switched off for everyone, the request is accepted and the run ends without a transcript.
    */
-  transcribeAnyway(videoId: string, options?: RequestOptions): Promise<M.Video> {
-    return this.sendOne(OPS.videosTranscribeAnyway, [videoId], undefined, options);
+  transcribeAnyway(videoId: string, params?: VideosTranscribeAnywayParams, options?: RequestOptions): Promise<M.Video> {
+    return this.sendOne(OPS.videosTranscribeAnyway, [videoId], params, options);
   }
 
   /** What `transcribeAnyway()` with the same arguments would cost. Nothing is changed. */
-  transcribeAnywayDryRun(videoId: string, options?: RequestOptions): Promise<M.CostEstimate> {
-    return this.sendOne(OPS.videosTranscribeAnywayDryRun, [videoId], undefined, options);
+  transcribeAnywayDryRun(videoId: string, params?: VideosTranscribeAnywayDryRunParams, options?: RequestOptions): Promise<M.CostEstimate> {
+    return this.sendOne(OPS.videosTranscribeAnywayDryRun, [videoId], params, options);
   }
 
   /**
@@ -1282,7 +1282,7 @@ export class VideosOperations extends ResourceBase {
    *
    * Creates a Video from the metadata you send and returns it.
    */
-  create(params: M.CreateVideoParams, options?: RequestOptions): Promise<M.Video> {
+  create(params: VideosCreateParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.videosStore, [], params, options);
   }
 
@@ -1291,8 +1291,8 @@ export class VideosOperations extends ResourceBase {
    *
    * Returns the Video, including its most recent processing job.
    */
-  get(videoId: string, options?: RequestOptions): Promise<M.Video> {
-    return this.sendOne(OPS.videosShow, [videoId], undefined, options);
+  get(videoId: string, params?: VideosGetParams, options?: RequestOptions): Promise<M.Video> {
+    return this.sendOne(OPS.videosShow, [videoId], params, options);
   }
 
   /**
@@ -1311,7 +1311,7 @@ export class VideosOperations extends ResourceBase {
    * Replaces the metadata in full. The `tags` you send replace all the current tags, so
    * `tags` is required on every request. Send an empty array to remove every tag.
    */
-  update(videoId: string, params: M.VideoMetadataParams, options?: RequestOptions): Promise<M.Video> {
+  update(videoId: string, params: VideosUpdateParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.videosUpdate, [videoId], params, options);
   }
 
@@ -1341,8 +1341,8 @@ export class VideosOperations extends ResourceBase {
    * The Video can't be played until you reprocess it. Only a Ready Video that didn't come from
    * a live stream can be archived. Archiving costs nothing. Returns the updated Video.
    */
-  archive(videoId: string, options?: RequestOptions): Promise<M.Video> {
-    return this.sendOne(OPS.videosArchive, [videoId], undefined, options);
+  archive(videoId: string, params?: VideosArchiveParams, options?: RequestOptions): Promise<M.Video> {
+    return this.sendOne(OPS.videosArchive, [videoId], params, options);
   }
 
   /**
@@ -1351,7 +1351,7 @@ export class VideosOperations extends ResourceBase {
    * Files the Video in one of your Folders, or takes it back to the top level when
    * `folder_id` is null. A Video is in at most one Folder. Returns the updated Video.
    */
-  moveToFolder(videoId: string, params: M.MoveVideoToFolderParams, options?: RequestOptions): Promise<M.Video> {
+  moveToFolder(videoId: string, params: VideosMoveToFolderParams, options?: RequestOptions): Promise<M.Video> {
     return this.sendOne(OPS.videosFolderUpdate, [videoId], params, options);
   }
 
@@ -1364,13 +1364,13 @@ export class VideosOperations extends ResourceBase {
    * the cost estimate as a `cost-estimates` resource without starting anything. A call your quota
    * or budget refuses returns the same estimate in the error document's `meta.cost`.
    */
-  reprocess(videoId: string, options?: RequestOptions): Promise<M.Operation> {
-    return this.sendOne(OPS.videosReprocess, [videoId], undefined, options);
+  reprocess(videoId: string, params?: VideosReprocessParams, options?: RequestOptions): Promise<M.Operation> {
+    return this.sendOne(OPS.videosReprocess, [videoId], params, options);
   }
 
   /** What `reprocess()` with the same arguments would cost. Nothing is changed. */
-  reprocessDryRun(videoId: string, options?: RequestOptions): Promise<M.CostEstimate> {
-    return this.sendOne(OPS.videosReprocessDryRun, [videoId], undefined, options);
+  reprocessDryRun(videoId: string, params?: VideosReprocessDryRunParams, options?: RequestOptions): Promise<M.CostEstimate> {
+    return this.sendOne(OPS.videosReprocessDryRun, [videoId], params, options);
   }
 
   /**
@@ -1380,13 +1380,13 @@ export class VideosOperations extends ResourceBase {
    * for those steps. It supports a dry run and returns the cost estimate the same way as
    * reprocess.
    */
-  retryFailed(videoId: string, options?: RequestOptions): Promise<M.Operation> {
-    return this.sendOne(OPS.videosRetryFailed, [videoId], undefined, options);
+  retryFailed(videoId: string, params?: VideosRetryFailedParams, options?: RequestOptions): Promise<M.Operation> {
+    return this.sendOne(OPS.videosRetryFailed, [videoId], params, options);
   }
 
   /** What `retryFailed()` with the same arguments would cost. Nothing is changed. */
-  retryFailedDryRun(videoId: string, options?: RequestOptions): Promise<M.CostEstimate> {
-    return this.sendOne(OPS.videosRetryFailedDryRun, [videoId], undefined, options);
+  retryFailedDryRun(videoId: string, params?: VideosRetryFailedDryRunParams, options?: RequestOptions): Promise<M.CostEstimate> {
+    return this.sendOne(OPS.videosRetryFailedDryRun, [videoId], params, options);
   }
 
   /**
@@ -1400,7 +1400,7 @@ export class VideosOperations extends ResourceBase {
    * the file doesn't fit your storage quota, you get `storage_quota_exceeded` (402) with the cost
    * estimate in the error document's `meta.cost`.
    */
-  replaceSource(videoId: string, params: M.ReplaceVideoSourceParams, options?: RequestOptions): Promise<M.Operation> {
+  replaceSource(videoId: string, params: VideosReplaceSourceParams, options?: RequestOptions): Promise<M.Operation> {
     return this.sendOne(OPS.videosReplaceSource, [videoId], params, options);
   }
 
@@ -1579,11 +1579,33 @@ export class GeneratedClient {
 }
 
 export type ExportsManifestForVideoParams = {
-  tiers?: string;
+  tiers?: ("renditions" | "assets")[];
 };
 
 export type FoldersListParams = {
   parentId?: string | null;
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "parent"[];
+};
+
+export type FoldersCreateParams = M.CreateFolderParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "parent"[];
+};
+
+export type FoldersGetParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("parent" | "subfolders" | "videos")[];
+};
+
+export type FoldersUpdateParams = M.RenameFolderParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "parent"[];
+};
+
+export type FoldersMoveParams = M.MoveFolderParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "parent"[];
 };
 
 export type LiveEventsListParams = {
@@ -1607,6 +1629,16 @@ export type LiveStreamsPlaybackParams = {
    * URL, while the stream has one. A `normal` stream answers the same either way.
    */
   hlsCopy?: boolean;
+};
+
+export type OperationsGetParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "subject"[];
+};
+
+export type OperationsCancelParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "subject"[];
 };
 
 export type SearchQueryParams = {
@@ -1669,6 +1701,31 @@ export type UploadsCheckDuplicateParams = {
   contentHash: string;
 };
 
+export type UploadsFinalizeParams = M.FinalizeUploadSessionParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
+export type VideosRetranscribeParams = M.RetranscribeParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
+export type VideosRetranscribeDryRunParams = M.RetranscribeParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
+export type VideosTranscribeAnywayParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
+export type VideosTranscribeAnywayDryRunParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
 export type VideosExportTranscriptParams = {
   /**
    * The file format: `txt` is plain text with one line for each segment, `srt` and
@@ -1696,12 +1753,12 @@ export type VideosListParams = {
    * is cleaned the same way as when it is saved, so `Product Demo` finds `product-demo`.
    * Up to 20 tags, each at most 50 characters.
    */
-  tags?: string;
+  tags?: string[];
   /**
    * Comma-separated custom field keys. Lists only the Videos that have no value set
    * for any of them.
    */
-  customFieldsMissing?: string;
+  customFieldsMissing?: string[];
   /**
    * Pass `true` to list only the Videos with custom fields that do not match their
    * field schema, the ones named in a Video's `not_matching_fields`.
@@ -1722,9 +1779,26 @@ export type VideosListParams = {
    * the Videos that arrived one of these ways, so `uploaded,imported` lists every
    * Video that is not a live recording.
    */
-  origin?: string;
+  origin?: ("uploaded" | "imported" | "live")[];
   /** Put a custom field key in place of `<key>`. Lists only the Videos whose field equals the value, or has it among its values for a field that takes several. Send it for several keys, or as `filter[custom_fields.<key>][]` more than once for one key, and a Video must match them all. */
   customFields?: Record<string, string | number | boolean | string[]>;
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
+export type VideosCreateParams = M.CreateVideoParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
+export type VideosGetParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
+export type VideosUpdateParams = M.VideoMetadataParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
 };
 
 export type VideosPlaybackParams = {
@@ -1734,4 +1808,39 @@ export type VideosPlaybackParams = {
    * the token then carries no ref.
    */
   viewerRef?: string;
+};
+
+export type VideosArchiveParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
+export type VideosMoveToFolderParams = M.MoveVideoToFolderParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
+};
+
+export type VideosReprocessParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "subject"[];
+};
+
+export type VideosReprocessDryRunParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "subject"[];
+};
+
+export type VideosRetryFailedParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "subject"[];
+};
+
+export type VideosRetryFailedDryRunParams = {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "subject"[];
+};
+
+export type VideosReplaceSourceParams = M.ReplaceVideoSourceParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "subject"[];
 };

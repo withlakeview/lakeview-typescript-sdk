@@ -545,9 +545,7 @@
         "file": "clip.mp4",
         "source_metadata": {
           "duration_seconds": 12,
-          "probe_metadata": {
-            "codec": "h264"
-          }
+          "resolution_width": 1920
         },
         "folder_id": "99"
       }
@@ -706,11 +704,8 @@
             ],
             "source_metadata": {
               "duration_seconds": 12,
-              "resolution_width": null,
-              "resolution_height": null,
-              "probe_metadata": {
-                "codec": "h264"
-              }
+              "resolution_width": 1920,
+              "resolution_height": null
             },
             "folder_id": "99"
           }

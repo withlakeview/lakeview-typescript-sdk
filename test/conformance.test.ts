@@ -6,7 +6,7 @@ import { loadCases, nodeWorkspace } from './support/node-workspace.ts';
 const cases = loadCases();
 
 test('the hub has cases to run', () => {
-  assert.ok(cases.length >= 168, `only ${cases.length} cases were found`);
+  assert.ok(cases.length >= 169, `only ${cases.length} cases were found`);
 });
 
 for (const kase of cases) {

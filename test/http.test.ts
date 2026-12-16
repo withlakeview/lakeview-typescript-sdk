@@ -84,7 +84,7 @@ test("the caller's signal stops a call without another try", async () => {
       throw new TypeError('fetch failed');
     },
   ]);
-  await assert.rejects(lakeview.videos.get('vid-1', { signal: controller.signal }), /stop/);
+  await assert.rejects(lakeview.videos.get('vid-1', undefined, { signal: controller.signal }), /stop/);
   assert.equal(sent.length, 1);
 });
 
@@ -107,16 +107,18 @@ test('an id that is empty or only dots is refused before anything is sent', asyn
 test('filters are written the way the API reads them', async () => {
   const { lakeview, sent } = fakeClient([json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: { id: 's-1', type: 'searches', attributes: {} } })]);
   await lakeview.videos
-    .list({ folderId: null, tags: 'a,b', customFields: { partner: 'Acme', regions: ['eu', 'us'], featured: true, unset: undefined as unknown as string }, notMatchingFields: true, includeSubfolders: false })
+    .list({ folderId: null, tags: ['a', 'b'], customFieldsMissing: [], origin: ['uploaded', 'imported'], include: ['renditions', 'folder'], customFields: { partner: 'Acme', regions: ['eu', 'us'], featured: true, unset: undefined as unknown as string }, notMatchingFields: true, includeSubfolders: false })
     .toArray();
   assert.deepEqual([...sent[0]!.url.searchParams], [
     ['filter[folder_id]', 'null'],
     ['filter[tags]', 'a,b'],
     ['filter[not_matching_fields]', 'true'],
+    ['filter[origin]', 'uploaded,imported'],
     ['filter[custom_fields.partner]', 'Acme'],
     ['filter[custom_fields.regions][]', 'eu'],
     ['filter[custom_fields.regions][]', 'us'],
     ['filter[custom_fields.featured]', 'true'],
+    ['include', 'renditions,folder'],
     ['page', '1'],
   ]);
   await lakeview.folders.list({ parentId: '12' }).toArray();
@@ -132,6 +134,16 @@ test('a body is written in the wire spelling', async () => {
   assert.deepEqual(JSON.parse(sent[0]!.body as string), { title: 'New', tags: [], custom_fields: { partner_name: 'Acme' } });
   assert.equal(sent[0]!.url.search, '');
   assert.equal(sent[0]!.headers.get('Content-Type'), 'application/json');
+});
+
+test('a write sends its query parameters in the address and the rest as the body', async () => {
+  const { lakeview, sent } = fakeClient([json({ data: videoResource('vid-1') }), json({ data: videoResource('vid-1') })]);
+  await lakeview.videos.update('vid-1', { title: 'New', tags: ['a'], include: ['folder', 'renditions'] });
+  assert.deepEqual([...sent[0]!.url.searchParams], [['include', 'folder,renditions']]);
+  assert.deepEqual(JSON.parse(sent[0]!.body as string), { title: 'New', tags: ['a'] });
+  // An empty list would reach the API as an empty value, which it refuses.
+  await lakeview.videos.archive('vid-1', { include: [] });
+  assert.equal(sent[1]!.url.search, '');
 });
 
 test('a token that cannot be a header is refused when the client is made, and the error does not show it', () => {
@@ -160,7 +172,7 @@ test('an abort ends the wait before the next try at once', async () => {
     return new Promise(() => {});
   };
   const { lakeview, sent } = fakeClient([apiError(429, 'rate_limited', { 'Retry-After': '300' })], { sleep });
-  const call = lakeview.videos.get('vid-1', { signal: controller.signal });
+  const call = lakeview.videos.get('vid-1', undefined, { signal: controller.signal });
   await started;
   controller.abort(new Error('stop'));
   await assert.rejects(call, /stop/);
@@ -176,7 +188,7 @@ test("an abort ends the SDK's own timer, so nothing keeps the process waiting", 
     },
   });
   const began = Date.now();
-  await assert.rejects(lakeview.videos.get('vid-1', { signal: AbortSignal.timeout(20) }), { name: 'TimeoutError' });
+  await assert.rejects(lakeview.videos.get('vid-1', undefined, { signal: AbortSignal.timeout(20) }), { name: 'TimeoutError' });
   assert.ok(Date.now() - began < 200, `returned after ${Date.now() - began} ms`);
   assert.equal(tries, 1);
 });

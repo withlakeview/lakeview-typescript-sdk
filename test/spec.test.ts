@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { inspect } from 'node:util';
 import { OPS, SHAPES } from '../src/generated/ops.ts';
 import type { OperationSpec, Shape } from '../src/wire.ts';
 import { fakeClient } from './support/fake.ts';
@@ -75,6 +76,9 @@ type Schema = {
   properties?: Record<string, Schema>;
 };
 
+/** What the fake answers put in every field the spec marks as a credential, with `format: password`. */
+const CREDENTIAL = 'a-credential';
+
 /** A value that fits a schema, with every property present, so a read of it exercises every field the SDK knows. */
 function valueFor(schema: Schema | undefined): unknown {
   if (!schema) return null;
@@ -83,7 +87,7 @@ function valueFor(schema: Schema | undefined): unknown {
   if ('const' in schema) return schema.const;
   if (schema.enum) return schema.enum.find((value) => value !== null);
   const type = Array.isArray(schema.type) ? schema.type.find((kind) => kind !== 'null') : schema.type;
-  if (type === 'string') return schema.format === 'date-time' ? '2026-01-01T00:00:00Z' : 'text';
+  if (type === 'string') return schema.format === 'password' ? CREDENTIAL : schema.format === 'date-time' ? '2026-01-01T00:00:00Z' : 'text';
   if (type === 'integer' || type === 'number') return 1;
   if (type === 'boolean') return true;
   if (type === 'array') return schema.items ? [valueFor(schema.items)] : [];
@@ -92,6 +96,7 @@ function valueFor(schema: Schema | undefined): unknown {
 }
 
 test("every operation sends the spec's request and reads the spec's answer, its dry run included", async () => {
+  const withCredential = new Set<string>();
   for (const operation of Object.values<OperationSpec>(OPS)) {
     const row = api.operations.find((candidate) => candidate.operation_id === operation.id)!;
     const responses: Record<string, { content?: Record<string, { schema: Schema }> }> = spec.paths[`/v1${operation.path}`][operation.method.toLowerCase()].responses;
@@ -130,5 +135,10 @@ test("every operation sends the spec's request and reads the spec's answer, its 
     if (operation.result === 'none') assert.equal(result, undefined, operation.id);
     else if (Array.isArray(result)) assert.equal(typeof (result[0] as { id: unknown }).id, 'string', operation.id);
     else assert.equal(typeof (result as { id: unknown }).id, 'string', operation.id);
+
+    // The caller can still read a credential and store it; only printing the answer leaves it out.
+    if (JSON.stringify(result ?? null).includes(CREDENTIAL)) withCredential.add(operation.model!);
+    assert.ok(!inspect(result, { depth: null }).includes(CREDENTIAL), `${operation.id} prints a credential with its answer`);
   }
+  for (const model of ['TestAccount', 'Playback', 'LiveEvent', 'WebhookEndpoint']) assert.ok(withCredential.has(model), `no answer with a ${model} held a credential`);
 });

@@ -26,7 +26,11 @@ Client options: `token`, `baseUrl` (default `https://withlakeview.com/api/v1`, v
 
 Every part of the API is a property of the client: `apiTokens`, `assets`, `audioTracks`, `capabilities`, `exports`, `fieldSchemas`, `folders`, `imports`, `liveEvents`, `liveStreams`, `operations`, `renditions`, `screenings`, `search`, `stats`, `team`, `testAccounts`, `uploads`, `videos`, `webhookEndpoints`.
 
-Every method takes, as its last argument, per-call `RequestOptions`: `signal` (an `AbortSignal`) and `idempotencyKey`.
+Every method takes, as its last argument, per-call `RequestOptions`: `signal` (an `AbortSignal`) and `idempotencyKey`. A method with parameters takes them before the options, also when they are optional: `videos.archive(videoId, undefined, { signal })`.
+
+A call that answers with a Video, a Folder or an Operation takes `include`, a list of the related resources to return on the answer: `videos.get(videoId, { include: ['renditions', 'folder'] })`. On a write, `include` goes in the same object as the body's fields.
+
+A field that holds a credential (`TestAccount.token`, `ingest.streamKey`, `signingSecret`, `joinUrl`, a playback address) prints as `[hidden]` when the answer goes through `console.log` on Node, Bun or Deno. Read the field itself to get the value.
 
 Field names are camelCase in requests and answers (`folderId`, `viewerWatermark`, `pollAfterSeconds`); the SDK converts to the API's snake_case. In an answer a field with no value is `null`; in a request leave a field out to keep it, pass `null` to clear it.
 
@@ -148,7 +152,7 @@ The SDK's own kinds:
 - Every write carries an `Idempotency-Key` the SDK makes, the same on every try, so a retry never applies a change twice. To repeat a write safely from a new call or another process, pass your own: `{ idempotencyKey: 'order-42-upload' }` (1 to 255 printable ASCII characters).
 
 ```ts
-await lakeview.videos.reprocess(videoId, { idempotencyKey: `reprocess-${videoId}` });
+await lakeview.videos.reprocess(videoId, undefined, { idempotencyKey: `reprocess-${videoId}` });
 ```
 
 ## Lists and pagination
@@ -156,13 +160,13 @@ await lakeview.videos.reprocess(videoId, { idempotencyKey: `reprocess-${videoId}
 List methods return a `List<T>`: an async iterable that reads every page for you. `toArray()` reads every item. A cursor list (`stats.dailyRows`, `stats.liveRows`, `stats.viewers`) asks for its next page as you loop; a page-numbered list (`videos.list` and the rest) is read to its end before the first item is handed out. Nothing is requested until the first item is asked for.
 
 ```ts
-for await (const video of lakeview.videos.list({ folderId: '7', tags: 'onboarding' })) {
+for await (const video of lakeview.videos.list({ folderId: '7', tags: ['onboarding'] })) {
   console.log(video.id, video.title);
 }
 const folders = await lakeview.folders.list({ parentId: null }).toArray();
 ```
 
-`videos.list` takes `folderId` (`null` for videos in no folder), `includeSubfolders`, `tags`, `customFieldsMissing`, `notMatchingFields`, `search`, `status`, `origin` and `customFields`. `tags` and `customFieldsMissing` are one string; separate several values with commas. There is no call for a single page: narrow a long list with its filters. The one write that answers with many, `videos.requestCaptionTranslations`, is sent when called and returns a promise of an array. A page-numbered list that shrinks while it is read is read again from the start, so nothing is handed out before the last page is in; if it keeps changing you get a retryable `list_paging` error.
+`videos.list` takes `folderId` (`null` for videos in no folder), `includeSubfolders`, `tags`, `customFieldsMissing`, `notMatchingFields`, `search`, `status`, `origin` and `customFields`. `tags`, `customFieldsMissing` and `origin` are arrays, sent to the API as one value with commas. There is no call for a single page: narrow a long list with its filters. The one write that answers with many, `videos.requestCaptionTranslations`, is sent when called and returns a promise of an array. A page-numbered list that shrinks while it is read is read again from the start, so nothing is handed out before the last page is in; if it keeps changing you get a retryable `list_paging` error.
 
 ## Webhook verification
 

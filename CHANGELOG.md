@@ -2,27 +2,60 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## [0.3.0] - 2026-12-16
 
-- BREAKING (`feat!`): the SDK is one generated method for each API operation plus a small hand-written core: connecting, sending with retries, one error type, paging, sending a file in parts and the webhook signature check. Every helper on top of that is gone; the lines below say what replaces each.
-- BREAKING: one error type. `ApiError`, `TransportError`, `MissingFieldError`, `ListPagingError`, `StorageError`, `InvalidArgumentError` and the Operation and export error classes are gone; every error is a `LakeviewError`, told apart by `kind` (an API error code, `unknown`, `transport`, `missing_field`, `list_paging`, `storage` or `invalid_argument`).
-- BREAKING: no trace ids. The `traceId` request option and `error.traceId` are gone, and the SDK sends no `X-Trace-Id` header.
-- BREAKING: an error no longer has `cost`. What the server sent with a quota or budget denial is in `error.body`.
-- BREAKING: `operations.wait()`, `operations.track()` and `OperationHandle` are gone. Read the Operation with `operations.get()` until its `status` is no longer `queued` or `running`, waiting `pollAfterSeconds` between reads. A failed Operation is no longer thrown: check `status` and `error`.
-- BREAKING: the export downloader is gone: `exports.video()`, `exports.library()`, `ExportDestination`, and `directory()` in `@withlakeview/sdk/node`. `exports.manifestForVideo()`, `exports.create()` and `exports.get()` give each file's `key` and `url`; download them with `fetch`.
-- BREAKING: the `preview*` methods are gone. A call that costs money has a generated twin whose name ends in `DryRun` (`videos.reprocessDryRun()`, `uploads.createSessionDryRun()`, ...) that returns a `CostEstimate`. `uploads.preview(file)` becomes `uploads.createSessionDryRun({ fileName, fileSize, contentType })`.
-- BREAKING: `videos.page()` is gone. `videos.list()` reads every page.
-- BREAKING: the `include` parameter is gone from `videos.get()` and the other reads, until the API's spec describes it.
-- BREAKING: `folders.topLevel()` and `folders.inside()` are gone: pass `parentId` to `folders.list()`. `tags` and `customFieldsMissing` of `videos.list()` are one comma-separated string, as the API takes them.
-- BREAKING: answers follow version 0.6.0 of the API's spec, where every answer is one resource or a list of one type. `capabilities.list()` returns one `Capability` with `actions`, `plan` and `testAccount`; `search.query()` returns a `Search` with `moments`; a Live Event's stream key is in `ingest`, not `meta.ingest`; a dry run returns a `CostEstimate` (was `OperationCost`); an Export and an Import are an `ExportOperation` and an `ImportOperation`.
-- BREAKING: `videos.requestCaptionTranslations()` returns a promise of an array of Caption Translations, as the API answers.
-- The generated calls an upload is made of are public: `uploads.createSession()`, `uploads.resumeSession()`, `uploads.finalize()`, `audioTracks.createUpload()` and `audioTracks.finalizeUpload()`. `uploads.start()`, `uploads.resume()` and `audioTracks.upload()` still send the parts for you.
-- A Video has `availableActions`: the actions it can take now, each named by the `id` of a capability. It is read from the Video's own `meta`, which the API always sends; an answer without it throws a `missing_field` error.
-- A Folder from `folders.list()` or `folders.get()` has `videosCount`, the Videos directly in it. A Folder from a write or an include has none.
-- Breaking: every id is a `string`, as the API now writes it. `teamId`, the `id` of `createdBy`, a transcript segment's `id`, and `folderId`, `parentId` and `fieldSchemaId` in an answer were `number`.
-- Breaking: an id is passed as a `string`. `folderId`, `parentId` and `fieldSchemaId` in a request, a Folder's id in a path and an upload's `folderId` no longer take a `number`, and a string of digits is sent as the text it is.
+The SDK follows version 0.7.0 of the API's spec and is cut down to one generated method for each API operation plus a small hand-written core: connecting, sending with retries, one error type, paging, sending a file in parts and the webhook signature check. Most code written against 0.2.0 needs a change. Each line under "Breaking" says what to change.
+
+### Breaking
+
+Errors
+
+- One error type. `ApiError`, `TransportError`, `MissingFieldError`, `ListPagingError`, `StorageError`, `InvalidArgumentError`, `OperationFailedError`, `OperationTimedOutError`, `UnexpectedOperationStatusError` and the export error classes are gone. Catch `LakeviewError` and tell errors apart by `kind`: an API error code, or `unknown`, `transport`, `missing_field`, `list_paging`, `storage` or `invalid_argument`. The type `ApiErrorKind` is now `ErrorKind`.
+- An error no longer has `cost`. What the server sent with a quota or budget denial is in `error.body`.
+- No trace ids. The `traceId` request option and `error.traceId` are gone, and the SDK sends no `X-Trace-Id` header. Remove the option from your calls.
+
+Helpers that are gone
+
+- `operations.wait()`, `operations.track()`, `OperationHandle`, `TrackedOperation` and `WaitOptions` are gone. Read the Operation with `operations.get()` until its `status` is no longer `queued` or `running`, waiting `pollAfterSeconds` between reads. A failed Operation is no longer thrown: check `status` and `error`.
+- The export downloader is gone: `exports.video()`, `exports.library()`, `ExportDestination`, `ExportOptions`, `ExportOutcome`, `ExportProgress`, `assertSafeExportKey` and `directory()` in `@withlakeview/sdk/node`. `exports.manifestForVideo()`, `exports.create()` and `exports.get()` give each file's `key` and `url`; download them with `fetch`.
+- The `preview*` methods are gone. A call that costs money has a generated twin whose name ends in `DryRun` (`videos.reprocessDryRun()`, `videos.retryFailedDryRun()`, `videos.retranscribeDryRun()`, `videos.transcribeAnywayDryRun()`, `videos.requestCaptionTranslationsDryRun()`, `uploads.createSessionDryRun()`). It returns a `CostEstimate`, which was `OperationCost`. `uploads.preview(file)` becomes `uploads.createSessionDryRun({ fileName, fileSize, contentType })`.
+- `videos.page()` and `VideoPage` are gone. `videos.list()` reads every page; narrow a long list with its filters.
+- `folders.topLevel()` and `folders.inside(id)` are gone. Call `folders.list({ parentId: null })` and `folders.list({ parentId: id })`.
+- `screenings.revokeHlsLink(id)` is gone. Call `videos.revokeWatchLink(id)`: the API revokes both kinds of link there.
+- `assets.attach()` and `assets.update()` take a `FormData` you build, with the fields the API names, in place of a language and a `CaptionFile`. The `CaptionFile` type is gone.
+
+Arguments
+
+- Every id is passed as a `string`. `folderId`, `parentId` and `fieldSchemaId` in a request, a Folder's id in a path and an upload's `folderId` no longer take a `number`.
+- These calls take their parameters before the request options, because they now take `include`: `videos.archive()`, `videos.reprocess()`, `videos.retryFailed()`, `videos.transcribeAnyway()`, `operations.get()` and `operations.cancel()`. Where you passed options as the second argument, pass them as the third: `videos.reprocess(id, undefined, { signal })`.
+- `include`, the `origin` filter of `videos.list()` and `tiers` of `exports.manifestForVideo()` are typed as lists of the words the API takes, where they were `string[]`. A word the API does not take no longer compiles.
+
+Answers
+
+- Every id in an answer is a `string`, as the API writes it. `teamId`, the `id` of `createdBy`, a transcript segment's `id`, `folderId`, `parentId` and `fieldSchemaId` were `number`. Compare them as strings.
+- An answer is one resource or a list of one type, with nothing beside it. What was in `meta` is on the resource:
+  - `capabilities.list()` returns a promise of one `Capability` with `actions`, `plan` and `testAccount`. It was a list of capabilities, each with `ability`, `feature`, `costModel` and `operation`.
+  - `search.query()` returns a `Search` with `moments`, `count` and `indexStatus`.
+  - An Operation has `partial`, `cost` and `preservedCaptionCount` itself. The `meta` on the answers of `videos.reprocess()`, `videos.retryFailed()`, `videos.replaceSource()` and `operations.cancel()` is gone, with the types `OperationMeta` and `ReplaceSourceOperationMeta`.
+  - An Export and an Import have `pollAfterSeconds` themselves, and an Export has its `manifest`. Their `meta` is gone.
+  - A Live Event's stream key is in `ingest`, which is `null` on every answer but the one that creates an `encoder` event. It was in `meta.ingest`.
+  - An Upload Session has `presignedUrls` and `completedParts` itself.
+- `videos.requestCaptionTranslations()` returns a promise of an array of Caption Translations. It returned `{ data, meta }`.
+- `createdBy` is a `Maker` or `null` on every resource that has one.
 - An empty map is no longer read from `[]`: the API writes `{}`.
-- Fixed: `search.query` is typed for an answer that has results. `data` is the list of Search Moments, `count` is a number and `indexStatus` is `"available"`; before, the type described only the answer of an empty index (`data: string[]`, `count: 0`).
+
+### Added
+
+- `include` on every call whose answer can carry related resources: the reads and writes of Videos and Folders, `uploads.finalize()`, and the calls that answer with an Operation. Pass a list, `videos.get(id, { include: ['renditions', 'folder'] })`, and read the related resources from the answer. On a write, `include` goes in the same object as the body's fields.
+- A list the API takes as one value with commas (`include`, `tags`, `customFieldsMissing`, `origin`, `tiers`) is passed as an array. An empty array sends nothing.
+- A field that holds a credential is left out of what `console.log` and `util.inspect` print for an answer, on Node, Bun and Deno: an API token, a stream key, a signing secret, a join link, a signed playback address. `[hidden]` is printed in its place. The field itself is unchanged: read it and store it as before, and `JSON.stringify` still writes it. Which fields these are comes from the API's spec.
+- A Video has `availableActions`: the actions it can take now, each named by the `id` of a capability.
+- A Folder from `folders.list()` or `folders.get()` has `videosCount`, and a Folder from `folders.get()` has `subfoldersCount`. A Folder from a write or an include has neither.
+- The generated calls an upload is made of are public: `uploads.createSession()`, `uploads.resumeSession()`, `uploads.finalize()`, `audioTracks.createUpload()` and `audioTracks.finalizeUpload()`. `uploads.start()`, `uploads.resume()` and `audioTracks.upload()` still send the parts for you.
+
+### Fixed
+
+- `search.query()` is typed for an answer that has results. Before, the type described only the answer of an empty index.
 
 ## [0.2.0] - 2026-12-13
 
