@@ -79,7 +79,7 @@ export interface ApiError {
     /** The HTTP status as a string. */
     status: string;
     /** The stable machine-readable error code. */
-    code: "validation_failed" | "unauthenticated" | "forbidden" | "missing_ability" | "team_blocked" | "resource_not_found" | "method_not_allowed" | "conflict" | "request_rejected" | "rate_limited" | "storage_quota_exceeded" | "feature_not_on_plan" | "provider_budget_exhausted" | "allowance_exceeded" | "overage_budget_exceeded" | "idempotency_key_reused" | "idempotency_conflict_in_flight" | "live_capacity_unavailable" | "live_allowance_exhausted" | "live_concurrency_limit_reached" | "live_disabled" | "live_bridge_dispatch_failed" | "live_stream_state_conflict" | "service_unavailable" | "server_error";
+    code: "validation_failed" | "unauthenticated" | "forbidden" | "missing_ability" | "team_blocked" | "resource_not_found" | "method_not_allowed" | "conflict" | "request_rejected" | "rate_limited" | "storage_quota_exceeded" | "feature_not_on_plan" | "provider_budget_exhausted" | "allowance_exceeded" | "overage_budget_exceeded" | "idempotency_key_reused" | "idempotency_conflict_in_flight" | "live_capacity_unavailable" | "live_allowance_exhausted" | "live_concurrency_limit_reached" | "live_disabled" | "live_bridge_dispatch_failed" | "live_stream_state_conflict" | "upload_size_unverified" | "service_unavailable" | "server_error";
     title: string;
     /** What went wrong in this request, in plain words. */
     detail?: string;
@@ -246,7 +246,7 @@ export interface CaptionTranslation {
   language: string;
   /** `queued` when a translation was sent off. `skipped` when nothing was done for this language. `requires_confirmation` when it would overwrite a translation someone edited by hand: nothing is sent or charged until you ask again with `force`. */
   status: "queued" | "skipped" | "requires_confirmation";
-  /** Why the language was skipped or needs confirmation, or null when it was queued. `same_as_source` when it is the language being translated from, `already_translated` when a caption in that language exists and `retranslate` was not sent, `human_caption` when that caption was uploaded by a person (it is never overwritten, even with `force`), and `edited_translation` with `requires_confirmation`. */
+  /** Why the language was skipped or needs confirmation, or null when it was queued. `same_as_source` when it is the language being translated from, `already_translated` when a caption in that language exists and `retranslate` was not sent, `human_caption` when that caption was uploaded by a person (it is never overwritten, even with `force`; delete that caption to translate the language again), and `edited_translation` with `requires_confirmation`. */
   detail: string | null;
 }
 
@@ -1546,6 +1546,14 @@ export interface LiveStreamCredential {
    * stream with no scheduled start.
    */
   plannedMinutes: number | null;
+  /**
+   * Whether the stream's live server is ready for the encoder. `state` is `not_prepared`,
+   * `preparing`, `ready` or `unable`. `prepares_at` says when an unprepared stream is
+   * prepared by itself; prepare it sooner with the prepare action. `reason` says why it is
+   * `unable`, such as `not_bound` or `provider_error`. Null once the stream has a feed or
+   * ended, and for a stream on a server that needs no preparing.
+   */
+  preparation: Record<string, unknown> | null;
   /** When the feed was last seen arriving, or null if it never has. */
   feedLastSeenAt: string | null;
   /** When capacity was reserved for the stream, which happens when it is created. */
@@ -1735,6 +1743,14 @@ export interface LiveStream {
    * stream with no scheduled start.
    */
   plannedMinutes: number | null;
+  /**
+   * Whether the stream's live server is ready for the encoder. `state` is `not_prepared`,
+   * `preparing`, `ready` or `unable`. `prepares_at` says when an unprepared stream is
+   * prepared by itself; prepare it sooner with the prepare action. `reason` says why it is
+   * `unable`, such as `not_bound` or `provider_error`. Null once the stream has a feed or
+   * ended, and for a stream on a server that needs no preparing.
+   */
+  preparation: Record<string, unknown> | null;
   /** When the feed was last seen arriving, or null if it never has. */
   feedLastSeenAt: string | null;
   /** When capacity was reserved for the stream, which happens when it is created. */
@@ -1907,7 +1923,7 @@ export interface Operation {
   error: {
     /** `rejected` when Lakeview turned the Source down, for example for running longer than the Plan allows. `capacity` when the work did not fit the box it ran on, for example because it ran out of memory or time. `deterministic` when the Source is broken, so a retry would fail the same way. Null when the failure was not classified. */
     class: string | null;
-    /** With `class` `rejected`, why the Source was turned down: `plan_duration_exceeded`, `plan_frame_rate_exceeded`, `platform_ceiling_exceeded`, `capacity_retries_exhausted` or `scratch_requirement_exceeded`. Otherwise what failed, such as `ffmpeg-exit`, `memory-cap` or `wall-timeout`. Null when no reason was recorded. */
+    /** With `class` `rejected`, why the Source was turned down: `plan_duration_exceeded`, `plan_frame_rate_exceeded`, `platform_ceiling_exceeded`, `capacity_retries_exhausted` or `scratch_requirement_exceeded`. Otherwise what failed, such as `ffmpeg-exit`, `memory-cap`, `wall-timeout` or `source-truncated` (the file ends before its full length; upload the complete file again). Null when no reason was recorded. */
     reason: string | null;
   } | null;
   /** How many seconds to wait before polling again, or null once the Operation has finished and there is nothing more to poll for. */
@@ -2067,7 +2083,9 @@ export interface ReplaceVideoSourceParams {
   /**
    * What your client already knows about the new file: `duration_seconds`,
    * `resolution_width`, `resolution_height` and `probe_metadata`. Optional, but leaving
-   * it out clears the Video's old values until Lakeview reads the new file itself.
+   * it out clears the Video's old values until Lakeview reads the new file itself. A
+   * Video processed by Engine needs `duration_seconds`: its replacement is refused
+   * without it.
    */
   sourceMetadata?: {
     /** The length of the file in whole seconds, at least 1. */
@@ -2948,9 +2966,10 @@ export interface Video {
   /** The length of the Video in whole seconds, or null until it is known. */
   duration: number | null;
   /**
-   * A link to the Video's thumbnail image, or null until it has one. The link stops
-   * working an hour after it was made, so fetch the Video again for a fresh one. A
-   * webhook delivered late may carry a link that has already stopped working.
+   * A link to the Video's thumbnail image. Null until it has one, and it may be null
+   * while staff have taken the Video down. Don't keep the link: it can stop working,
+   * within an hour at most, so fetch the Video again for a fresh one. A webhook
+   * delivered late may carry a link that has already stopped working.
    */
   thumbnailUrl: string | null;
   /** The width of the Source in pixels, or null until it is known. */

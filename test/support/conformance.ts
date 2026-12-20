@@ -225,6 +225,10 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
       );
       return { id: registration.id, join_url: registration.joinUrl };
     }
+    case 'liveStreams.prepare': {
+      const stream = await lakeview.liveStreams.prepare(args.live_stream_id as string);
+      return { id: stream.id, preparation: stream.preparation };
+    }
     default:
       throw new Error(`the runner has no line for ${name}`);
   }

@@ -2,6 +2,12 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- `liveStreams.prepare(id)` asks Lakeview to prepare a scheduled stream for its encoder now instead of 30 minutes before its start, so the encoder can connect early. It returns the Live Stream.
+- A Live Stream has `preparation`: `state` (`not_prepared`, `preparing`, `ready` or `unable`), `reason` and `prepares_at`, as the API sends them, or `null` once the stream has a feed or ended, and for a stream on a server that needs no preparing.
+- The error code `upload_size_unverified` is a kind of its own, in the `server` category: storage could not report the size of an uploaded file, so the Upload Session failed; start a new upload.
+
 ## [0.3.0] - 2026-12-16
 
 The SDK follows version 0.7.0 of the API's spec and is cut down to one generated method for each API operation plus a small hand-written core: connecting, sending with retries, one error type, paging, sending a file in parts and the webhook signature check. Most code written against 0.2.0 needs a change. Each line under "Breaking" says what to change.
