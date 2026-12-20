@@ -34,6 +34,7 @@ const CATEGORY_BY_CODE = {
   live_capacity_unavailable: 'provider',
   live_disabled: 'provider',
   live_bridge_dispatch_failed: 'provider',
+  upload_size_unverified: 'server',
   service_unavailable: 'server',
   server_error: 'server',
 } as const;
