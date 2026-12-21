@@ -691,9 +691,7 @@ export class OperationsOperations extends ResourceBase {
   /**
    * Cancel an Operation
    *
-   * Asks the worker to stop. The worker stops when it finishes its current step. Returns the
-   * Operation, so you can keep polling until it shows `cancelled`. If the workers can't be
-   * reached, this returns a server error you can retry, so a failed cancel is never silent.
+   * Cancels the Engine Operation and returns its updated status.
    */
   cancel(operationId: string, params?: OperationsCancelParams, options?: RequestOptions): Promise<M.Operation> {
     return this.sendOne(OPS.operationsCancel, [operationId], params, options);

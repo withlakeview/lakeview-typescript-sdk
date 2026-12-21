@@ -79,7 +79,7 @@ export interface ApiError {
     /** The HTTP status as a string. */
     status: string;
     /** The stable machine-readable error code. */
-    code: "validation_failed" | "unauthenticated" | "forbidden" | "missing_ability" | "team_blocked" | "resource_not_found" | "method_not_allowed" | "conflict" | "request_rejected" | "rate_limited" | "storage_quota_exceeded" | "feature_not_on_plan" | "provider_budget_exhausted" | "allowance_exceeded" | "overage_budget_exceeded" | "idempotency_key_reused" | "idempotency_conflict_in_flight" | "live_capacity_unavailable" | "live_allowance_exhausted" | "live_concurrency_limit_reached" | "live_disabled" | "live_bridge_dispatch_failed" | "live_stream_state_conflict" | "upload_size_unverified" | "service_unavailable" | "server_error";
+    code: "validation_failed" | "unauthenticated" | "forbidden" | "missing_ability" | "team_blocked" | "resource_not_found" | "method_not_allowed" | "conflict" | "request_rejected" | "rate_limited" | "storage_quota_exceeded" | "feature_not_on_plan" | "provider_budget_exhausted" | "allowance_exceeded" | "overage_budget_exceeded" | "idempotency_key_reused" | "idempotency_conflict_in_flight" | "live_capacity_unavailable" | "live_allowance_exhausted" | "live_concurrency_limit_reached" | "live_bridge_dispatch_failed" | "live_stream_state_conflict" | "upload_size_unverified" | "service_unavailable" | "server_error";
     title: string;
     /** What went wrong in this request, in plain words. */
     detail?: string;
@@ -460,6 +460,8 @@ export interface CreateMeetingBridgeParams {
    * keeps. A stream that runs past it carries on.
    */
   plannedMinutes?: number | null;
+  /** Expected concurrent viewers for a scheduled meeting, up to your Team's realtime limit. */
+  expectedViewers?: number | null;
   /**
    * Whether the call is in English. Live transcription only understands English, so
    * only an English call gets a transcript while it is live. Captions for any other
@@ -1554,6 +1556,12 @@ export interface LiveStreamCredential {
    * ended, and for a stream on a server that needs no preparing.
    */
   preparation: Record<string, unknown> | null;
+  /**
+   * The RTMP server address to enter in your encoder, with the stream key from the create
+   * response. Moving the scheduled start can change it, so read it again after a move.
+   * Null for a `meeting_bridge` stream, which Lakeview feeds itself, and while no address is assigned.
+   */
+  ingestServerUrl: string | null;
   /** When the feed was last seen arriving, or null if it never has. */
   feedLastSeenAt: string | null;
   /** When capacity was reserved for the stream, which happens when it is created. */
@@ -1578,7 +1586,8 @@ export interface LiveStreamCredential {
    * `status` is the bot's state, `status_label` says it in words, `failure_reason`
    * explains a failure (null otherwise), `platform` is `zoom`, `teams` or `meet`, and
    * `in_english` says whether the call was booked as English, which gives it a live
-   * transcript.
+   * transcript. `recording_source` says which recording the replay came from:
+   * `meeting_provider`, `engine` or `relay_dump`, and null until one is picked.
    */
   bridge: {
     /** The Meeting Bot's state, such as `joining`, `waiting_room`, `in_call` or `ended`. */
@@ -1597,6 +1606,12 @@ export interface LiveStreamCredential {
      * has a live transcript. Captions for any other call are made from the recording.
      */
     inEnglish: boolean;
+    /**
+     * Which recording the stream's replay came from: `meeting_provider` (the meeting
+     * service's recording), `engine` (Lakeview's own recording of the broadcast, used when
+     * the meeting service had none) or `relay_dump`. Null until a recording is picked.
+     */
+    recordingSource: string | null;
   } | null;
   /**
    * Where else the stream's feed is pushed, oldest first, at most 5. Each has the same
@@ -1751,6 +1766,12 @@ export interface LiveStream {
    * ended, and for a stream on a server that needs no preparing.
    */
   preparation: Record<string, unknown> | null;
+  /**
+   * The RTMP server address to enter in your encoder, with the stream key from the create
+   * response. Moving the scheduled start can change it, so read it again after a move.
+   * Null for a `meeting_bridge` stream, which Lakeview feeds itself, and while no address is assigned.
+   */
+  ingestServerUrl: string | null;
   /** When the feed was last seen arriving, or null if it never has. */
   feedLastSeenAt: string | null;
   /** When capacity was reserved for the stream, which happens when it is created. */
@@ -1775,7 +1796,8 @@ export interface LiveStream {
    * `status` is the bot's state, `status_label` says it in words, `failure_reason`
    * explains a failure (null otherwise), `platform` is `zoom`, `teams` or `meet`, and
    * `in_english` says whether the call was booked as English, which gives it a live
-   * transcript.
+   * transcript. `recording_source` says which recording the replay came from:
+   * `meeting_provider`, `engine` or `relay_dump`, and null until one is picked.
    */
   bridge: {
     /** The Meeting Bot's state, such as `joining`, `waiting_room`, `in_call` or `ended`. */
@@ -1794,6 +1816,12 @@ export interface LiveStream {
      * has a live transcript. Captions for any other call are made from the recording.
      */
     inEnglish: boolean;
+    /**
+     * Which recording the stream's replay came from: `meeting_provider` (the meeting
+     * service's recording), `engine` (Lakeview's own recording of the broadcast, used when
+     * the meeting service had none) or `relay_dump`. Null until a recording is picked.
+     */
+    recordingSource: string | null;
   } | null;
   /**
    * Where else the stream's feed is pushed, oldest first, at most 5. Each has the same
@@ -1923,8 +1951,10 @@ export interface Operation {
   error: {
     /** `rejected` when Lakeview turned the Source down, for example for running longer than the Plan allows. `capacity` when the work did not fit the box it ran on, for example because it ran out of memory or time. `deterministic` when the Source is broken, so a retry would fail the same way. Null when the failure was not classified. */
     class: string | null;
-    /** With `class` `rejected`, why the Source was turned down: `plan_duration_exceeded`, `plan_frame_rate_exceeded`, `platform_ceiling_exceeded`, `capacity_retries_exhausted` or `scratch_requirement_exceeded`. Otherwise what failed, such as `ffmpeg-exit`, `memory-cap`, `wall-timeout` or `source-truncated` (the file ends before its full length; upload the complete file again). Null when no reason was recorded. */
+    /** With `class` `rejected`, why the Source was turned down: `plan_duration_exceeded`, `plan_frame_rate_exceeded`, `platform_ceiling_exceeded`, `capacity_retries_exhausted` or `scratch_requirement_exceeded`. Otherwise what failed, such as `ffmpeg-exit`, `memory-cap`, `wall-timeout`, `stalled` (processing stopped making progress and was ended) or `source-truncated` (the file ends before its full length; upload the complete file again). Null when no reason was recorded. */
     reason: string | null;
+    /** A short explanation for the customer. An interrupted encode can have a message even when class and reason are null. */
+    message?: string;
   } | null;
   /** How many seconds to wait before polling again, or null once the Operation has finished and there is nothing more to poll for. */
   pollAfterSeconds: number | null;
@@ -2212,6 +2242,8 @@ export interface RescheduleLiveEventParams {
   scheduledStartAt: string;
   /** The time zone the event's page shows its times in. The event keeps its own when left out. */
   timezone?: string;
+  /** Omit to keep the estimate or send null to clear it. Available for meetings and unopened Studio events. */
+  expectedViewers?: number | null;
 }
 
 /**
@@ -2423,6 +2455,8 @@ export interface StoreLiveEventParams {
    * a ready Video played at the start time.
    */
   source: BroadcastSource;
+  /** Expected concurrent viewers for a meeting or Studio event, up to your Team's realtime limit. */
+  expectedViewers?: number | null;
   /** The event's name, shown on its page. */
   title: string;
   /** When the event starts, in the future, as an ISO 8601 time. */
