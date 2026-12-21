@@ -7,6 +7,7 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 - `liveStreams.prepare(id)` asks Lakeview to prepare a scheduled stream for its encoder now instead of 30 minutes before its start, so the encoder can connect early. It returns the Live Stream.
 - A Live Stream has `preparation`: `state` (`not_prepared`, `preparing`, `ready` or `unable`), `reason` and `prepares_at`, as the API sends them, or `null` once the stream has a feed or ended, and for a stream on a server that needs no preparing.
 - The error code `upload_size_unverified` is a kind of its own, in the `server` category: storage could not report the size of an uploaded file, so the Upload Session failed; start a new upload.
+- The SDK follows the current API spec: creating a meeting bridge and scheduling or rescheduling a live event take `expectedViewers`, the expected concurrent viewers; a Live Stream and its credentials have `ingestServerUrl`, the encoder's server address, and their bridge has `recordingSource`; an Operation's error has `message`. The spec no longer lists the error code `live_disabled`.
 
 ## [0.3.0] - 2026-12-16
 
