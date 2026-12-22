@@ -1587,7 +1587,7 @@ export interface LiveStreamCredential {
    * explains a failure (null otherwise), `platform` is `zoom`, `teams` or `meet`, and
    * `in_english` says whether the call was booked as English, which gives it a live
    * transcript. `recording_source` says which recording the replay came from:
-   * `meeting_provider`, `engine` or `relay_dump`, and null until one is picked.
+   * `meeting_provider` or `engine`, and null until one is picked.
    */
   bridge: {
     /** The Meeting Bot's state, such as `joining`, `waiting_room`, `in_call` or `ended`. */
@@ -1608,8 +1608,8 @@ export interface LiveStreamCredential {
     inEnglish: boolean;
     /**
      * Which recording the stream's replay came from: `meeting_provider` (the meeting
-     * service's recording), `engine` (Lakeview's own recording of the broadcast, used when
-     * the meeting service had none) or `relay_dump`. Null until a recording is picked.
+     * service's recording) or `engine` (Engine's own recording of the broadcast, used when
+     * the meeting service had none). Null until a recording is picked.
      */
     recordingSource: string | null;
   } | null;
@@ -1797,7 +1797,7 @@ export interface LiveStream {
    * explains a failure (null otherwise), `platform` is `zoom`, `teams` or `meet`, and
    * `in_english` says whether the call was booked as English, which gives it a live
    * transcript. `recording_source` says which recording the replay came from:
-   * `meeting_provider`, `engine` or `relay_dump`, and null until one is picked.
+   * `meeting_provider` or `engine`, and null until one is picked.
    */
   bridge: {
     /** The Meeting Bot's state, such as `joining`, `waiting_room`, `in_call` or `ended`. */
@@ -1818,8 +1818,8 @@ export interface LiveStream {
     inEnglish: boolean;
     /**
      * Which recording the stream's replay came from: `meeting_provider` (the meeting
-     * service's recording), `engine` (Lakeview's own recording of the broadcast, used when
-     * the meeting service had none) or `relay_dump`. Null until a recording is picked.
+     * service's recording) or `engine` (Engine's own recording of the broadcast, used when
+     * the meeting service had none). Null until a recording is picked.
      */
     recordingSource: string | null;
   } | null;
@@ -2319,6 +2319,21 @@ export interface RestreamDestination {
    * `meta`. Every destination goes back to `idle` when the stream ends.
    */
   state: "idle" | "pushing" | "failing";
+  /**
+   * Whether the current settings are pending, applied or refused.
+   * After the stream ends, this is the last recorded delivery state.
+   * Pending means Lakeview received no confirmation or refusal and will
+   * make no further attempts.
+   */
+  delivery: "applied" | "pending" | "refused";
+  /**
+   * For `too_many_destinations`, at most five destinations can be on at once.
+   * Remove another one and Lakeview sends these settings again.
+   * For `stale`, change this destination or remove it and add it again.
+   * Null with `delivery: refused` means Lakeview cannot name the reason.
+   * Also null when delivery is pending or applied.
+   */
+  deliveryRefusal: "stale" | "too_many_destinations" | null;
   /** Why the last push failed, or null. */
   failureReason: string | null;
   /** When `state` last changed. */
@@ -3268,7 +3283,7 @@ export interface WebhookEndpoint {
 export type WebhookEndpointStatus = "active" | "disabled";
 
 /** The name of an event Lakeview sends to a webhook endpoint. */
-export type WebhookEvent = "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created";
+export type WebhookEvent = "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created" | "operation.succeeded" | "operation.failed";
 
 /** What a webhook endpoint subscribes to: one event by name, a family wildcard such as `livestream.*`, or `*` for every lifecycle event. */
 export type WebhookSubscription = "*" | "video.*" | "upload.*" | "processing.*" | "livestream.*" | "screening.*" | "live_event.*" | "registration.*" | "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created" | "operation.*" | "operation.succeeded" | "operation.failed";
