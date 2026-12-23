@@ -20,3 +20,24 @@ test('a Request gives its raw body back only when its Signature header is valid'
   assert.equal(await verifiedWebhookBody(request(sign('s3cret')), 's3cret'), body);
   assert.equal(await verifiedWebhookBody(request(sign('wrong')), 's3cret'), null);
 });
+
+test('a Request with a Lakeview-Signature header passes only while its time is within the tolerance', async () => {
+  const now = 1798020000;
+  const header = (time: number, secret = 's3cret') => `t=${time},v1=${sign(secret, `${time}.${body}`)}`;
+  const request = (timestamped: string) =>
+    new Request('https://app.example.test/webhooks', { method: 'POST', body, headers: { Signature: sign('s3cret'), 'Lakeview-Signature': timestamped } });
+
+  assert.equal(await verifiedWebhookBody(request(header(now - 60)), 's3cret', { now }), body);
+  assert.equal(await verifiedWebhookBody(request(header(now - 301)), 's3cret', { now }), null);
+  assert.equal(await verifiedWebhookBody(request(header(now - 301)), 's3cret', { now, toleranceSeconds: 600 }), body);
+  assert.equal(await verifiedWebhookBody(request(header(now, 'wrong')), 's3cret', { now }), null);
+  // The system clock is far from the fixed time above, so this proves the default clock is read.
+  assert.equal(await verifiedWebhookBody(request(header(now - 10 * 365 * 86400)), 's3cret'), null);
+  assert.equal(await verifiedWebhookBody(request(header(Math.floor(Date.now() / 1000))), 's3cret'), body);
+});
+
+test('a Request without Lakeview-Signature is refused once the timestamp is required', async () => {
+  const request = () => new Request('https://app.example.test/webhooks', { method: 'POST', body, headers: { Signature: sign('s3cret') } });
+  assert.equal(await verifiedWebhookBody(request(), 's3cret'), body);
+  assert.equal(await verifiedWebhookBody(request(), 's3cret', { requireTimestamp: true }), null);
+});

@@ -4,6 +4,7 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## Unreleased
 
+- `verifiedWebhookBody()` and the new `verifyWebhook()` check the `Lakeview-Signature` header, which carries the time of sending and a signature over that time and the body. A delivery that has it passes only on that signature, and only while its time is within 5 minutes of the clock (`toleranceSeconds`), so a captured delivery cannot be sent again later. A delivery without it passes on `Signature` alone, as before, unless `requireTimestamp` is set. `verifyWebhookSignature()` is unchanged: it checks `Signature` alone and gives no protection against a replay.
 - `liveStreams.prepare(id)` asks Lakeview to prepare a scheduled stream for its encoder now instead of 30 minutes before its start, so the encoder can connect early. It returns the Live Stream.
 - A Live Stream has `preparation`: `state` (`not_prepared`, `preparing`, `ready` or `unable`), `reason` and `prepares_at`, as the API sends them, or `null` once the stream has a feed or ended, and for a stream on a server that needs no preparing.
 - The error code `upload_size_unverified` is a kind of its own, in the `server` category: storage could not report the size of an uploaded file, so the Upload Session failed; start a new upload.

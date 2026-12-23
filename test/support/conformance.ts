@@ -3,6 +3,7 @@
 import {
   Lakeview,
   LakeviewError,
+  verifyWebhook,
   verifyWebhookSignature,
   type AddLiveEventRegistrationParams,
   type UploadProgress,
@@ -26,10 +27,14 @@ export interface Exchange {
 
 export interface Case {
   id: string;
-  kind: 'call' | 'webhook';
+  kind: 'call' | 'webhook' | 'delivery';
   secrets?: string[];
   body?: string;
   signature?: string | null;
+  timestamped_signature?: string | null;
+  now?: number;
+  tolerance_seconds?: number;
+  require_timestamp?: boolean;
   call?: { resource: string; method: string; args: Record<string, unknown> };
   files?: Record<string, string>;
   exchanges?: Exchange[];
@@ -256,6 +261,15 @@ function errorValues(error: LakeviewError): Record<string, unknown> {
 export async function runCase(kase: Case, makeWorkspace: (files: Record<string, string>) => Promise<Workspace>): Promise<string[]> {
   if (kase.kind === 'webhook') {
     const valid = await verifyWebhookSignature(kase.body!, kase.signature, kase.secrets!);
+    return valid === kase.expect.valid ? [] : [`the check answered ${valid}, expected ${kase.expect.valid}`];
+  }
+
+  if (kase.kind === 'delivery') {
+    const valid = await verifyWebhook(kase.body!, { signature: kase.signature, timestampedSignature: kase.timestamped_signature }, kase.secrets!, {
+      now: kase.now,
+      toleranceSeconds: kase.tolerance_seconds,
+      requireTimestamp: kase.require_timestamp,
+    });
     return valid === kase.expect.valid ? [] : [`the check answered ${valid}, expected ${kase.expect.valid}`];
   }
 
