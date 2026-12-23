@@ -12,7 +12,8 @@ TypeScript SDK for Lakeview's `/api/v1`. It has no runtime dependencies: built-i
 ## Checks
 
 - `npm run q` runs everything that needs only Node: `generate --check`, `tsc`, the tests (conformance cases and README snippets included), the comment check, and `scripts/check-package.sh` (pack, npm's dry run, install into a scratch project).
-- `npm install` installs the lefthook hooks: a conventional subject on commit, and before a push `scripts/q.sh`, then `scripts/runtimes.sh`, then `scripts/signoff-after-push.sh`, which posts the signoff/tests and signoff/lint statuses once the pushed commit lands. No GitHub Actions run.
+- `npm install` installs the lefthook hooks: a conventional subject on commit. A push runs no checks.
+- GitHub runs `scripts/q.sh`, then `scripts/runtimes.sh`, on each pull request that is ready for review (`.github/workflows/ci.yml`). `main` requires them to pass.
 - `scripts/release.sh -n` is the release's dry run. A release needs a dated heading in `CHANGELOG.md`: `## [0.1.0] - 2026-12-12`.
 
 ## Rules

@@ -1,0 +1,44 @@
+name: CI
+
+# Every check a merge needs. main requires "CI Gate" to pass.
+# It runs on a pull request that is ready for review, and again on each push to it.
+# A branch without a pull request, and a draft, run nothing.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run before it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gate:
+    name: CI Gate
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Generated code, types, tests, comments and the package
+        run: bash scripts/q.sh
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+      - run: npm install --global wrangler@4.101.0
+      - name: Node 22, Bun, Deno and the Workers runtime
+        run: bash scripts/runtimes.sh
