@@ -170,7 +170,7 @@ const folders = await lakeview.folders.list({ parentId: null }).toArray();
 
 ## Webhook verification
 
-Lakeview signs each delivery with HMAC-SHA256 of the raw body in the `Signature` header. Verify the raw bytes before parsing JSON.
+Lakeview signs each delivery twice with the endpoint's secret: `Lakeview-Signature` (`t=<seconds>,v1=<hex>`, HMAC-SHA256 of the time, a dot and the raw body) and `Signature` (HMAC-SHA256 of the raw body alone). Verify the raw bytes before parsing JSON.
 
 ```ts
 import { verifiedWebhookBody } from '@withlakeview/sdk';
@@ -184,7 +184,7 @@ export async function handle(request: Request, secret: string): Promise<Response
 }
 ```
 
-When your framework hands you the raw body another way, use `verifyWebhookSignature(body, signatureHeader, secrets)` (returns a `Promise<boolean>`). Both accept a list of secrets: pass `[newSecret, oldSecret]` while rotating, because deliveries queued before the rotation carry the old signature. The signature covers only the body, so a delivery sent twice passes twice: make the handler ignore an event it has already handled.
+`verifiedWebhookBody` judges a delivery that has `Lakeview-Signature` by that header alone and refuses it when its time is more than 300 seconds from the clock; its third argument takes `{ toleranceSeconds, requireTimestamp }`. A delivery without the header passes on `Signature` alone, which a replayed delivery also does, so pass `{ requireTimestamp: true }` to refuse it. When your framework hands you the raw body another way, use `verifyWebhook(body, { signature, timestampedSignature }, secrets, options)` (returns a `Promise<boolean>`). `verifyWebhookSignature(body, signatureHeader, secrets)` checks `Signature` alone and gives no replay protection. All accept a list of secrets: pass `[newSecret, oldSecret]` while rotating. A delivery can arrive twice inside the tolerance: make the handler ignore a `meta.event_id` it has already handled.
 
 Manage endpoints with `webhookEndpoints.create({ url, subscriptions })` (only this answer and that of `rotateSecret` have the signing secret), `get`, `list`, `update` (send the full state), `rotateSecret`, `delete`, `deadLetters`, `replayDeadLetter` and `deliveryAttempts`. `subscriptions` take events such as `video.created` or a family such as `video.*`; the `WebhookSubscription` type lists them all.
 
