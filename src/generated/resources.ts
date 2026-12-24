@@ -605,6 +605,11 @@ export class LiveStreamsOperations extends ResourceBase {
    * short time after it ends so viewers can reach the end. At any other time `playable` is false and the URL is null. The
    * URL expires after 20 minutes; call this endpoint again for a fresh one.
    *
+   * The stream of an event that requires registration answers 403 `forbidden` unless the Team
+   * switched on "Playback addresses for events that require registration" on its API tokens
+   * settings page. The URL plays for anyone who holds it, so switch that on only when your
+   * own app checks who may watch.
+   *
    * A `realtime` stream's URL is LL-HLS on its box. Apple's own HLS player stops for good on it,
    * so for a viewer whose browser can play HLS only that way, send `hls_copy=true`.
    *
@@ -753,6 +758,8 @@ export class ScreeningsOperations extends ResourceBase {
    * the pass is refused as `not_started`, and after one that does not loop has ended, as `ended`.
    * `viewer_ref` is optional; each one that plays gets its own Viewer Row on the Video it watched.
    * A playlist has no clock and no pass: it answers 409, and plays through its HLS links.
+   * The Screening of an event that requires registration answers 403 `forbidden`: it plays only in
+   * the event's room, for people who registered.
    */
   playback(screeningId: string, options?: RequestOptions): Promise<M.ScreeningPlayback> {
     return this.sendOne(OPS.screeningsPlaybackShow, [screeningId], undefined, options);
