@@ -1,6 +1,6 @@
 {
   "name": "@withlakeview/sdk",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Typed client for the Lakeview video API: uploads, videos, live streams, exports and webhooks.",
   "license": "MIT",
   "author": "Sidrit Trandafili",
