@@ -337,6 +337,68 @@ export class ImportsOperations extends ResourceBase {
 
 export class LiveEventsOperations extends ResourceBase {
   /**
+   * List a Live Event's files
+   *
+   * Returns every file of the event in one answer, oldest first: the shared ones, and the
+   * prepared ones that viewers cannot see yet. Each has the number of times viewers opened it.
+   */
+  files(liveEventId: string, options?: RequestOptions): List<M.EventFile> {
+    return this.sendList(OPS.liveEventsFilesIndex, [liveEventId], undefined, options);
+  }
+
+  /**
+   * Add a file
+   *
+   * Uploads a PDF of at most 20 MB, as `multipart/form-data`. An event can have 10 files. Before
+   * the event is live the file is prepared, and viewers see it once you share it. While the event
+   * is live it is shared straight away, and viewers get a notice. After the event it is shared
+   * straight away too, beside the replay, and nobody gets a notice. Once the replay is deleted,
+   * viewers can no longer have files, and an added file stays prepared. The file is checked for
+   * viruses before it is saved. When files cannot be checked, the answer is a 503 with the code
+   * `event_file_check_unavailable`: send the same request again after the `Retry-After` delay.
+   */
+  addFile(liveEventId: string, params: FormData, options?: RequestOptions): Promise<M.EventFile> {
+    return this.sendOne(OPS.liveEventsFilesStore, [liveEventId], params, options);
+  }
+
+  /**
+   * Replace a file
+   *
+   * Puts another PDF in the place of this one, with the same limits and virus check as adding.
+   * The file keeps its id, its place in the list, whether it is shared and its open count.
+   * Viewers get no new notice, and the next time they open the file they get the new version.
+   * A link to the old version that a viewer has just opened works for a few more minutes.
+   */
+  replaceFile(liveEventId: string, eventFileId: string, params: FormData, options?: RequestOptions): Promise<M.EventFile> {
+    return this.sendOne(OPS.liveEventsFilesUpdate, [liveEventId, eventFileId], params, options);
+  }
+
+  /**
+   * Remove a file
+   *
+   * Deletes the file and takes it out of the viewers' list, also after the event. Links to it that
+   * viewers already opened stop working too. Returns no content.
+   */
+  deleteFile(liveEventId: string, eventFileId: string, options?: RequestOptions): Promise<void> {
+    return this.sendNone(OPS.liveEventsFilesDestroy, [liveEventId, eventFileId], undefined, options);
+  }
+
+  /**
+   * Share a file
+   *
+   * Shows a prepared file to the event's viewers, who get a notice with the file's name and find
+   * it in the Files tab. This works from the moment the event goes live: before that it is a 409
+   * with the code `live_event_not_live`. After the event it works too: viewers find the file
+   * beside the replay, or on the ended page when there is no replay, and get no notice. Once the
+   * replay is deleted, viewers can no longer have files, and sharing is a 409 with the code
+   * `conflict`. A shared file cannot be hidden again, only removed.
+   * Sharing it twice changes nothing and sends no second notice.
+   */
+  shareFile(liveEventId: string, eventFileId: string, options?: RequestOptions): Promise<M.EventFile> {
+    return this.sendOne(OPS.liveEventsFilesShare, [liveEventId, eventFileId], undefined, options);
+  }
+
+  /**
    * List a Live Event's registrations
    *
    * Returns the people signed up for the event in cursor pages, oldest first, each with their
@@ -532,7 +594,8 @@ export class LiveStreamsOperations extends ResourceBase {
    * A live stream is as public as its link: anyone who has the stream ID can watch it and read
    * its live transcript. Lakeview does not check who is watching, so keep access control in your
    * own app. The stream of an Event that requires registration is the exception: its live
-   * transcript goes only to the people in the Event's room.
+   * transcript goes only to the people in the Event's room. The stream of an Event that is embed
+   * only plays only in embeds on your team's allowed sites.
    */
   get(liveStreamId: string, options?: RequestOptions): Promise<M.LiveStream> {
     return this.sendOne(OPS.liveStreamsShow, [liveStreamId], undefined, options);
@@ -609,6 +672,9 @@ export class LiveStreamsOperations extends ResourceBase {
    * switched on "Playback addresses for events that require registration" on its API tokens
    * settings page. The URL plays for anyone who holds it, so switch that on only when your
    * own app checks who may watch.
+   *
+   * The stream of an event that is embed only always answers 403 `forbidden`, whatever that
+   * setting says: it plays only in embeds on your team's allowed sites.
    *
    * A `realtime` stream's URL is LL-HLS on its box. Apple's own HLS player stops for good on it,
    * so for a viewer whose browser can play HLS only that way, send `hls_copy=true`.
@@ -759,7 +825,8 @@ export class ScreeningsOperations extends ResourceBase {
    * `viewer_ref` is optional; each one that plays gets its own Viewer Row on the Video it watched.
    * A playlist has no clock and no pass: it answers 409, and plays through its HLS links.
    * The Screening of an event that requires registration answers 403 `forbidden`: it plays only in
-   * the event's room, for people who registered.
+   * the event's room, for people who registered. So does the Screening of an event that is embed
+   * only: it plays only in embeds on your team's allowed sites.
    */
   playback(screeningId: string, options?: RequestOptions): Promise<M.ScreeningPlayback> {
     return this.sendOne(OPS.screeningsPlaybackShow, [screeningId], undefined, options);
@@ -1107,7 +1174,8 @@ export class VideosOperations extends ResourceBase {
    * Get a Video's public link
    *
    * Returns the Video's public link with its `url`. Unlike a watch link, a public link can be
-   * read again at any time. Returns 404 while the Video has no public link.
+   * read again at any time. Returns 404 while the Video has no public link, and for the replay
+   * of an event that is embed only.
    */
   publicLink(videoId: string, options?: RequestOptions): Promise<M.PublicLink> {
     return this.sendOne(OPS.videosPublicLinkShow, [videoId], undefined, options);
@@ -1118,7 +1186,8 @@ export class VideosOperations extends ResourceBase {
    *
    * Gives the Video one public link that never expires and shows no viewer watermark. Anyone
    * who has the link can watch without signing in. Calling this again returns the same link.
-   * On the Free plan it is refused with 422, because links there last 24 hours at most.
+   * On the Free plan it is refused with 422, because links there last 24 hours at most. The
+   * replay of an event that is embed only takes no links and answers 403 `forbidden`.
    */
   turnOnPublicLink(videoId: string, options?: RequestOptions): Promise<M.PublicLink> {
     return this.sendOne(OPS.videosPublicLinkUpdate, [videoId], undefined, options);
@@ -1347,6 +1416,9 @@ export class VideosOperations extends ResourceBase {
    * Anyone holding the token or the URLs can play the Video until it expires, so the response
    * is sent `no-store, private`. That stops any cache from keeping it and replaying it later.
    *
+   * For the replay of an event that is embed only, the token plays only on your team's allowed
+   * sites, as an embed does. A server, an app or a page on another site can't play it.
+   *
    * You can pass your own viewer reference as the `viewer_ref` query parameter, and it is stored
    * in the token. Each `viewer_ref` that plays gets its own Viewer Row, which
    * `GET /videos/{video}/viewers` and the Video's Analytics tab list. A value that is too long or
@@ -1436,7 +1508,8 @@ export class VideosOperations extends ResourceBase {
    * List a Video's watch links
    *
    * Returns the Video's watch links that are still active, newest first. Revoked and expired
-   * links are left out. A listed link has no `url`: it is shown only once, when created.
+   * links are left out. A listed link has no `url`: it is shown only once, when created. The
+   * list is empty for the replay of an event that is embed only.
    */
   watchLinks(videoId: string, options?: RequestOptions): List<M.WatchLink> {
     return this.sendList(OPS.videosWatchLinksIndex, [videoId], undefined, options);
@@ -1447,7 +1520,8 @@ export class VideosOperations extends ResourceBase {
    *
    * Creates a link that lets anyone who has it watch this Video without signing in. `expiry`
    * is one of `1h`, `24h`, `7d`, `30d` or `none`. The response is the only time the link's
-   * `url` is shown, because the server keeps only a hash of it.
+   * `url` is shown, because the server keeps only a hash of it. The replay of an event that is
+   * embed only takes no links and answers 403 `forbidden`.
    */
   createWatchLink(videoId: string, params: M.CreateWatchLinkParams, options?: RequestOptions): Promise<M.CreatedWatchLink> {
     return this.sendOne(OPS.videosWatchLinksStore, [videoId], params, options);

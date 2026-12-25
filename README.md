@@ -146,6 +146,26 @@ for await (const person of lakeview.liveEvents.registrations(event.id)) {
 }
 ```
 
+Share PDFs with the viewers of an event. A file added before the event is seen by your Team only, until you share it once the event is live. A file added while the event is live, or after it, is shared straight away.
+
+```ts
+import { openAsBlob } from 'node:fs';
+
+// liveEventId is the id of your event.
+const form = new FormData();
+form.append('file', await openAsBlob('slides.pdf'), 'slides.pdf');
+const slides = await lakeview.liveEvents.addFile(liveEventId, form);
+
+// Once the event is live:
+await lakeview.liveEvents.shareFile(liveEventId, slides.id);
+
+for await (const file of lakeview.liveEvents.files(liveEventId)) {
+  console.log(file.name, file.isShared, file.opensCount);
+}
+```
+
+`replaceFile()` puts a new version in the place of a file, and `deleteFile()` removes it. Lakeview checks each file for viruses before it saves it.
+
 `update()`, `reschedule()` and `cancel()` change a scheduled event. A `studio` event takes guest speakers backstage through `createGuestLink()`, and `revokeGuestLink()` turns the link off. The `live_event.*` and `registration.created` webhooks tell you when an event is scheduled, starts, ends, is cancelled or has its replay ready, and when someone signs up.
 
 ### Wait for an operation
@@ -238,7 +258,7 @@ Some answers hold a credential: a test account's token, a stream key, a webhook 
 | `token` | Your API token. Without it the API answers 401. |
 | `baseUrl` | The API address, version included. Defaults to `https://withlakeview.com/api/v1`. |
 | `fetch` | Used in place of the runtime's own `fetch`, for a proxy or a test. |
-| `timeoutMs` | How long one try of an API request may take. Defaults to 8000. |
+| `timeoutMs` | How long one try of an API request may take. Defaults to 8000, and to 300000 for a request that carries a file. |
 | `sleep` | Used in place of a real wait between tries, for a test. |
 
 Each call also takes its own options as the last argument: `signal` to stop it, and `idempotencyKey` to repeat a write safely from another process. A call that takes parameters takes them before the options, so `videos.reprocess(videoId, undefined, { signal })` passes options and no parameters.

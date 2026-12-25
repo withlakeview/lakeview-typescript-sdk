@@ -278,6 +278,27 @@ test('a write that answers with many is sent once, when it is called', async () 
   assert.equal(sent[0]!.method, 'POST');
 });
 
+test('an Event File goes up whole on every try, with 300 seconds for each', async (t) => {
+  const limits = t.mock.method(AbortSignal, 'timeout');
+  const file = { id: 'file-1', type: 'event-files', attributes: { live_event_id: 'event-1', name: 'slides.pdf', size_bytes: 10, guest_name: null, is_shared: false, shared_at: null, opens_count: 0 } };
+  const unchecked = json({ errors: [{ status: '503', code: 'event_file_check_unavailable', meta: { retryable: true } }] }, 503);
+  const { lakeview, sent } = fakeClient([unchecked, json({ data: file }, 201), json({ data: file }), json({ data: [file] })]);
+  const form = new FormData();
+  form.append('file', new Blob(['%PDF-1.4 a']), 'slides.pdf');
+
+  const added = await lakeview.liveEvents.addFile('event-1', form);
+  await lakeview.liveEvents.replaceFile('event-1', added.id, form);
+  for await (const listed of lakeview.liveEvents.files('event-1')) assert.equal(listed.id, 'file-1');
+
+  assert.equal(added.name, 'slides.pdf');
+  assert.deepEqual(sent.map((request) => request.method), ['POST', 'POST', 'PUT', 'GET']);
+  for (const request of sent.slice(0, 3)) {
+    const body = request.body as FormData;
+    assert.equal(await (body.get('file') as File).text(), '%PDF-1.4 a');
+  }
+  assert.deepEqual(limits.mock.calls.map((call) => call.arguments[0]), [300_000, 300_000, 300_000, 8_000]);
+});
+
 test('a caption file goes up as the multipart form the caller built', async () => {
   const { lakeview, sent } = fakeClient([json({ data: { id: 'as-1', type: 'assets', attributes: {} } }, 201)]);
   const form = new FormData();

@@ -11,6 +11,9 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 - The SDK follows the current API spec: creating a meeting bridge and scheduling or rescheduling a live event take `expectedViewers`, the expected concurrent viewers; a Live Stream and its credentials have `ingestServerUrl`, the encoder's server address, and their bridge has `recordingSource`; an Operation's error has `message`.
 - A restream destination has `delivery` (`applied`, `pending` or `refused`): whether Lakeview's current settings for it reached the live server, and `deliveryRefusal` (`stale`, `too_many_destinations` or `null`), the reason for a refusal.
 - `WebhookEvent` has `operation.succeeded` and `operation.failed`, which Lakeview already delivers. Code that handles every `WebhookEvent` value with no default branch needs the two new ones.
+- Event Files, the PDFs an event shares with its viewers: `liveEvents.files()`, `addFile()`, `shareFile()`, `replaceFile()` and `deleteFile()`. The error codes `live_event_not_live`, `event_file_wrong_type`, `event_file_too_large`, `event_file_limit_reached`, `event_file_infected` and `event_file_check_unavailable` are kinds of their own.
+- A request that carries a file, such as captions, now has 300 seconds for its answer instead of 8. A `timeoutMs` you set still holds for every request.
+- A Live Event has `embedOnly`, and a registration has `externalId`.
 - Breaking: `live_disabled` is no longer an `ApiErrorCode`. The API no longer returns that code; an error that still carried it would have the kind `unknown`.
 
 ## [0.3.0] - 2026-12-16
