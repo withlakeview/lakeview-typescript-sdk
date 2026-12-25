@@ -434,9 +434,13 @@ export class LiveEventsOperations extends ResourceBase {
   /**
    * Remove a registration
    *
-   * Takes the person off the event. Their join link stops working and they get no more
-   * reminders. A person who has already opened the room stays, with their attendance: that is
-   * a 409. Returns no content.
+   * Takes the person off the event, however they registered. Their join link stops working and
+   * they get no more reminders. Before the event starts, Lakeview emails them that their
+   * registration is cancelled, unless they were added with `"notify": false`. They can register
+   * again, on the same registration. When that one has an `external_id`, only the person signed in
+   * on your site gets it back, and adding their email here makes a new registration. A person the
+   * host removed from the room stays, and so does, once the event is live, a person who has opened
+   * the room: that is a 409. Returns no content.
    */
   deleteRegistration(liveEventId: string, registrationId: string, options?: RequestOptions): Promise<void> {
     return this.sendNone(OPS.liveEventsRegistrationsDestroy, [liveEventId, registrationId], undefined, options);
@@ -495,7 +499,8 @@ export class LiveEventsOperations extends ResourceBase {
   /**
    * Reschedule a Live Event
    *
-   * Moves a scheduled event to a new start. The event's `live_stream_id` can change, so read it again from the answer. An event
+   * Moves a scheduled event to a new start, or changes its planned length: send the start it
+   * has with a new `planned_minutes`. The event's `live_stream_id` can change, so read it again from the answer. An event
    * that is no longer scheduled, or whose booking can't move, is a 409.
    */
   reschedule(liveEventId: string, params: M.RescheduleLiveEventParams, options?: RequestOptions): Promise<M.LiveEvent> {
