@@ -1351,6 +1351,12 @@ export interface LiveEvent {
   state: "scheduled" | "connecting" | "ready" | "live" | "interrupted" | "ended" | "replay_ready" | "cancelled" | "failed";
   /** When the event is set to start. */
   scheduledStartAt: string;
+  /**
+   * How long the event is planned to last, in minutes. It sets the end of the entry in
+   * registrants' calendars. Null when no length was set: the entry then lasts an hour.
+   * The event doesn't stop at that time.
+   */
+  plannedMinutes: number | null;
   /** The time zone the event's page shows its times in. */
   timezone: string;
   /** When the event went live. Null until it does. */
@@ -2293,6 +2299,12 @@ export interface RequestCaptionTranslationParams {
 export interface RescheduleLiveEventParams {
   /** The new start, in the future, as an ISO 8601 time. */
   scheduledStartAt: string;
+  /**
+   * How long you plan the event to last, in minutes. Omit to keep the length, or send
+   * null to clear it: calendar entries then last an hour. When the length changes, each
+   * registrant gets an email that updates their calendar entry.
+   */
+  plannedMinutes?: number | null;
   /** The time zone the event's page shows its times in. The event keeps its own when left out. */
   timezone?: string;
   /** Omit to keep the estimate or send null to clear it. Available for meetings and unopened Studio events. */
@@ -2529,6 +2541,12 @@ export interface StoreLiveEventParams {
   title: string;
   /** When the event starts, in the future, as an ISO 8601 time. */
   scheduledStartAt: string;
+  /**
+   * How long you plan the event to last, in minutes. It sets the end of the entry in
+   * your registrants' calendars, which is an hour after the start when left out.
+   * Nothing stops or closes at that time.
+   */
+  plannedMinutes?: number | null;
   /** The time zone the event's page shows its times in. UTC when left out. */
   timezone?: string;
   /** For a `meeting` event: the meeting link the Meeting Bot joins. */
@@ -3344,7 +3362,7 @@ export interface WebhookEndpoint {
 export type WebhookEndpointStatus = "active" | "disabled";
 
 /** The name of an event Lakeview sends to a webhook endpoint. */
-export type WebhookEvent = "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created" | "operation.succeeded" | "operation.failed";
+export type WebhookEvent = "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created" | "registration.cancelled" | "operation.succeeded" | "operation.failed";
 
 /** What a webhook endpoint subscribes to: one event by name, a family wildcard such as `livestream.*`, or `*` for every lifecycle event. */
-export type WebhookSubscription = "*" | "video.*" | "upload.*" | "processing.*" | "livestream.*" | "screening.*" | "live_event.*" | "registration.*" | "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created" | "operation.*" | "operation.succeeded" | "operation.failed";
+export type WebhookSubscription = "*" | "video.*" | "upload.*" | "processing.*" | "livestream.*" | "screening.*" | "live_event.*" | "registration.*" | "video.created" | "video.updated" | "video.deleted" | "video.archived" | "video.source.replaced" | "upload.completed" | "upload.failed" | "processing.completed" | "processing.partial" | "processing.failed" | "processing.stage.completed" | "processing.stage.failed" | "livestream.created" | "livestream.feed_connected" | "livestream.went_live" | "livestream.feed_disconnected" | "livestream.feed_reconnected" | "livestream.ended" | "livestream.cancelled" | "livestream.archived" | "livestream.archive_failed" | "livestream.bridge.in_call" | "livestream.bridge.admission_denied" | "livestream.bridge.removed_from_call" | "livestream.bridge.no_media" | "livestream.scheduling_failed" | "livestream.restream_failed" | "livestream.restream_recovered" | "screening.started" | "screening.ended" | "live_event.scheduled" | "live_event.started" | "live_event.ended" | "live_event.cancelled" | "live_event.replay_ready" | "registration.created" | "registration.cancelled" | "operation.*" | "operation.succeeded" | "operation.failed";

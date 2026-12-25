@@ -14,6 +14,9 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 - Event Files, the PDFs an event shares with its viewers: `liveEvents.files()`, `addFile()`, `shareFile()`, `replaceFile()` and `deleteFile()`. The error codes `live_event_not_live`, `event_file_wrong_type`, `event_file_too_large`, `event_file_limit_reached`, `event_file_infected` and `event_file_check_unavailable` are kinds of their own.
 - A request that carries a file, such as captions, now has 300 seconds for its answer instead of 8. A `timeoutMs` you set still holds for every request.
 - A Live Event has `embedOnly`, and a registration has `externalId`.
+- Creating and rescheduling a Live Event take `plannedMinutes`, how long you plan it to last, and a Live Event has it. It sets the end of the entry in registrants' calendars.
+- `WebhookEvent` has `registration.cancelled`. Code that handles every `WebhookEvent` value with no default branch needs it.
+- `liveEvents.deleteRegistration()`: removing a registration works however the person registered. Before the event starts, Lakeview now emails them that it is cancelled, unless they were added with `notify: false`.
 - Breaking: `live_disabled` is no longer an `ApiErrorCode`. The API no longer returns that code; an error that still carried it would have the kind `unknown`.
 
 ## [0.3.0] - 2026-12-16
