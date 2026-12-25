@@ -52,6 +52,12 @@ export interface AddedLiveEventRegistration {
   lastName: string | null;
   /** The person's email. Null once their details are erased. */
   email: string | null;
+  /**
+   * Your own user ID for the person: the `sub` your site signed for the embed, or the ID
+   * your SSO login gave. Null for a person who has only used the sign-up form or been
+   * added through the API. It stays when their details are erased.
+   */
+  externalId: string | null;
   /** When the person registered. */
   registeredAt: string;
   /**
@@ -67,7 +73,8 @@ export interface AddedLiveEventRegistration {
    */
   minutesWatched: number;
   /**
-   * The person's own link into the event's room. It lets them in as this person, so send
+   * The person's own link into the event: to its room on Lakeview, or to your own page when
+   * the event has an embed page address. It lets them in as this person, so send
    * it to them alone. It is shown only in this response: keep it if you send your own
    * emails.
    */
@@ -79,7 +86,7 @@ export interface ApiError {
     /** The HTTP status as a string. */
     status: string;
     /** The stable machine-readable error code. */
-    code: "validation_failed" | "unauthenticated" | "forbidden" | "missing_ability" | "team_blocked" | "resource_not_found" | "method_not_allowed" | "conflict" | "request_rejected" | "rate_limited" | "storage_quota_exceeded" | "feature_not_on_plan" | "provider_budget_exhausted" | "allowance_exceeded" | "overage_budget_exceeded" | "idempotency_key_reused" | "idempotency_conflict_in_flight" | "live_capacity_unavailable" | "live_allowance_exhausted" | "live_concurrency_limit_reached" | "live_bridge_dispatch_failed" | "live_stream_state_conflict" | "upload_size_unverified" | "service_unavailable" | "server_error";
+    code: "validation_failed" | "unauthenticated" | "forbidden" | "missing_ability" | "team_blocked" | "resource_not_found" | "method_not_allowed" | "conflict" | "request_rejected" | "rate_limited" | "storage_quota_exceeded" | "feature_not_on_plan" | "provider_budget_exhausted" | "allowance_exceeded" | "overage_budget_exceeded" | "idempotency_key_reused" | "idempotency_conflict_in_flight" | "live_capacity_unavailable" | "live_allowance_exhausted" | "live_concurrency_limit_reached" | "live_bridge_dispatch_failed" | "live_stream_state_conflict" | "live_event_not_live" | "event_file_wrong_type" | "event_file_too_large" | "event_file_limit_reached" | "event_file_infected" | "event_file_check_unavailable" | "upload_size_unverified" | "service_unavailable" | "server_error";
     title: string;
     /** What went wrong in this request, in plain words. */
     detail?: string;
@@ -788,6 +795,34 @@ export interface EmbedOriginParams {
   origin: string;
 }
 
+export interface EventFile {
+  id: string;
+  /** The live event the file belongs to. */
+  liveEventId: string;
+  /** The name the file was sent with, which viewers see. */
+  name: string;
+  /** The size of the file, in bytes. */
+  sizeBytes: number;
+  /**
+   * The name of the Studio guest who added the file, as they typed it. Null when your
+   * Team added it.
+   */
+  guestName: string | null;
+  /**
+   * Whether viewers can see the file. A file that is not shared is prepared: only your
+   * Team sees it.
+   */
+  isShared: boolean;
+  /** When the file was shared with viewers. Null until it is. */
+  sharedAt: string | null;
+  /**
+   * How many times viewers opened or downloaded the file, live and on the replay
+   * together. One person who opens it three times counts as three. Opens by your Team
+   * do not count.
+   */
+  opensCount: number;
+}
+
 export interface ExportManifest {
   id: string;
   /** What the export covers and how long its URLs last. */
@@ -1274,6 +1309,12 @@ export interface LiveEventRegistration {
   lastName: string | null;
   /** The person's email. Null once their details are erased. */
   email: string | null;
+  /**
+   * Your own user ID for the person: the `sub` your site signed for the embed, or the ID
+   * your SSO login gave. Null for a person who has only used the sign-up form or been
+   * added through the API. It stays when their details are erased.
+   */
+  externalId: string | null;
   /** When the person registered. */
   registeredAt: string;
   /**
@@ -1319,9 +1360,12 @@ export interface LiveEvent {
   /**
    * The page you send people to: the sign-up page while people can register, otherwise
    * the watch page. It is on your Team's own address when you have
-   * one. Null for a `failed` event, which has no page.
+   * one. Null for a `failed` event, which has no page, and for an `embed_only` event,
+   * which people watch on your own site.
    */
   pageUrl: string | null;
+  /** Whether the event and its replay play only in embeds on your Team's allowed sites. */
+  embedOnly: boolean;
   /**
    * The Live Stream the event goes live on; go live and end with its calls. Null for a
    * `video` event, which needs none, and for a `studio` event until the Studio first
@@ -1492,7 +1536,10 @@ export interface LiveStreamCredential {
    * exists, which can be while the stream is still `ended`, and is null before then.
    */
   videoId: string | null;
-  /** The public watch page on the viewing address. Anyone with the link can open it. */
+  /**
+   * The public watch page on the viewing address. Anyone with the link can open it. An
+   * empty string for the stream of an event that is embed only, which has no such page.
+   */
   watchUrl: string;
   /**
    * The dashboard page of the recorded Video, for the signed-in User who owns it.
@@ -1702,7 +1749,10 @@ export interface LiveStream {
    * exists, which can be while the stream is still `ended`, and is null before then.
    */
   videoId: string | null;
-  /** The public watch page on the viewing address. Anyone with the link can open it. */
+  /**
+   * The public watch page on the viewing address. Anyone with the link can open it. An
+   * empty string for the stream of an event that is embed only, which has no such page.
+   */
   watchUrl: string;
   /**
    * The dashboard page of the recorded Video, for the signed-in User who owns it.
@@ -2841,6 +2891,14 @@ export interface UpdateScreeningParams {
    * keeps one looping Screening scheduled or playing at a time.
    */
   loops?: boolean;
+}
+
+export interface UploadEventFileParams {
+  /**
+   * The file to share with viewers: a PDF of at most 20 MB. The type is read from the
+   * content, not from the name. Viewers see the name the file is sent with.
+   */
+  file: string;
 }
 
 export interface UploadSession {

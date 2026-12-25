@@ -13,7 +13,7 @@ function complete(snippet: string): string {
   const lines: string[] = [];
   if (!/import \{[^}]*\bLakeview\b[^}]*\} from '@withlakeview\/sdk'/.test(snippet)) lines.push("import { Lakeview } from '@withlakeview/sdk';");
   if (!/const lakeview =/.test(snippet)) lines.push("const lakeview = new Lakeview({ token: 'token' });");
-  lines.push('declare const videoId: string;', 'declare const screeningId: string;');
+  lines.push('declare const videoId: string;', 'declare const screeningId: string;', 'declare const liveEventId: string;');
   return `${lines.join('\n')}\n${snippet}`;
 }
 

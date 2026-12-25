@@ -11,7 +11,7 @@ export interface ClientOptions {
   baseUrl?: string;
   /** Used in place of the runtime's own `fetch`, for a proxy or a test. */
   fetch?: typeof globalThis.fetch;
-  /** Milliseconds one try of an API request may take before it counts as unanswered. Defaults to 8000. */
+  /** Milliseconds one try of an API request may take before it counts as unanswered. Defaults to 8000, and to 300000 for a request that carries a file. */
   timeoutMs?: number;
   /** Used in place of a real wait between tries. For tests. */
   sleep?: (milliseconds: number) => Promise<void>;
@@ -59,6 +59,8 @@ const API_TRIES = 3;
 /** Waited before the second try; doubled before the third. */
 const API_RETRY_BASE_MS = 250;
 const API_TIMEOUT_MS = 8_000;
+/** The same for a request with a form body: its file has to travel, and Lakeview may check it before it answers. */
+const API_FILE_TIMEOUT_MS = 300_000;
 
 const STORAGE_TRIES = 3;
 const STORAGE_RETRY_BASE_MS = 100;
@@ -89,7 +91,7 @@ export class Http {
   readonly #token: string | undefined;
   readonly #fetch: typeof globalThis.fetch;
   readonly #sleep: ((milliseconds: number) => Promise<void>) | undefined;
-  readonly #timeoutMs: number;
+  readonly #timeoutMs: number | undefined;
   /** Null in a browser, page or worker: some ignore a User-Agent set by a script, and the others ask the API's leave for it first. */
   readonly #userAgent: string | null;
   readonly baseUrl: string;
@@ -107,7 +109,7 @@ export class Http {
     // Called through a wrapper: some runtimes refuse a `fetch` called as another object's method.
     this.#fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
     this.#sleep = options.sleep;
-    this.#timeoutMs = options.timeoutMs ?? API_TIMEOUT_MS;
+    this.#timeoutMs = options.timeoutMs;
     // Every browser names itself Mozilla, in a page and in a worker. Node, Bun, Deno and Workers do not.
     const inBrowser = typeof navigator !== 'undefined' && String(navigator.userAgent).startsWith('Mozilla/');
     this.#userAgent = inBrowser ? null : `lakeview-typescript-sdk/${VERSION}`;
@@ -157,6 +159,8 @@ export class Http {
       headers['Content-Type'] = 'application/json';
     }
 
+    const timeoutMs = this.#timeoutMs ?? (request.form ? API_FILE_TIMEOUT_MS : API_TIMEOUT_MS);
+
     for (let attempt = 1; ; attempt++) {
       options.signal?.throwIfAborted();
       let failure: LakeviewError | null = null;
@@ -168,7 +172,7 @@ export class Http {
           body,
           // A redirect could send a write to another address as a read. It is reported as an error instead.
           redirect: 'manual',
-          signal: options.signal ? AbortSignal.any([AbortSignal.timeout(this.#timeoutMs), options.signal]) : AbortSignal.timeout(this.#timeoutMs),
+          signal: options.signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), options.signal]) : AbortSignal.timeout(timeoutMs),
         });
         const text = await response.text();
         if (response.ok) return { status: response.status, body: parseJson(text) };
