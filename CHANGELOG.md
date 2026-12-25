@@ -2,7 +2,9 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## [0.4.0] - 2026-12-26
+
+Event Files, a planned length for events, preparing a live stream early, and a webhook check that refuses an old delivery. One error code is gone; see the line that starts with "Breaking".
 
 - `verifiedWebhookBody()` and the new `verifyWebhook()` check the `Lakeview-Signature` header, which carries the time of sending and a signature over that time and the body. A delivery that has it passes only on that signature, and only while its time is within 5 minutes of the clock (`toleranceSeconds`), so a captured delivery cannot be sent again later. A delivery without it passes on `Signature` alone, as before, unless `requireTimestamp` is set. `verifyWebhookSignature()` is unchanged: it checks `Signature` alone and gives no protection against a replay.
 - `liveStreams.prepare(id)` asks Lakeview to prepare a scheduled stream for its encoder now instead of 30 minutes before its start, so the encoder can connect early. It returns the Live Stream.
