@@ -189,7 +189,7 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
     case 'videos.get':
       return { id: (await lakeview.videos.get(args.video_id as string)).id };
     case 'videos.delete':
-      return (await lakeview.videos.delete(args.video_id as string)) ?? null;
+      return (await lakeview.videos.delete(args.video_id as string, defined({ idempotencyKey: args.idempotency_key }))) ?? null;
     case 'videos.renditions':
       return ids(lakeview.videos.renditions(args.video_id as string));
     case 'videos.list':
@@ -216,6 +216,10 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
           defined({ onProgress: wantsProgress ? onUpload : undefined }),
         ),
       );
+    case 'audioTracks.upload': {
+      const file = await workspace.open(args.file as string);
+      return { id: (await lakeview.audioTracks.upload(args.video_id as string, file, args.duration_seconds as number)).id };
+    }
     case 'liveEvents.list':
       return ids(lakeview.liveEvents.list());
     case 'liveEvents.createRegistration': {

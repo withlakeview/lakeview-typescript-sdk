@@ -415,7 +415,7 @@ export class LiveEventsOperations extends ResourceBase {
    * Signs a person up for the event and returns their join link. Lakeview emails them the
    * confirmation and the reminders before the start, as it does for the sign-up page, unless
    * you send `"notify": false`. Adding an email already signed up returns that registration
-   * with a 200 and sends nothing. An event that is open to everyone, that people join with an
+   * with a 200 and sends nothing. An event that has reached its `registration_limit`, is open to everyone, that people join with an
    * SSO login, or that is cancelled or over is a 409.
    */
   createRegistration(liveEventId: string, params: M.AddLiveEventRegistrationParams, options?: RequestOptions): Promise<M.AddedLiveEventRegistration> {
@@ -487,10 +487,11 @@ export class LiveEventsOperations extends ResourceBase {
   /**
    * Edit a Live Event
    *
-   * Changes a scheduled event's title, description, how people register and which room features
-   * are on. Fields left out keep their value. Once someone has registered, how they register can
-   * no longer change. A `video` event takes its room setup from the event whose replay it plays,
-   * so it can't be edited here. An event that is no longer scheduled is a 409.
+   * Changes a scheduled event's title, description, how people register, how many can, and which
+   * room features are on. Fields left out keep their value. Once someone has registered, how they
+   * register can no longer change. A `video` event takes its room setup from the event whose
+   * replay it plays, so only its `title` and `registration_limit` change here. An event that is
+   * no longer scheduled is a 409, unless you send `registration_limit` on its own.
    */
   update(liveEventId: string, params?: M.UpdateLiveEventParams, options?: RequestOptions): Promise<M.LiveEvent> {
     return this.sendOne(OPS.liveEventsUpdate, [liveEventId], params, options);
@@ -537,6 +538,17 @@ export class LiveEventsOperations extends ResourceBase {
    */
   revokeGuestLink(liveEventId: string, options?: RequestOptions): Promise<void> {
     return this.sendNone(OPS.liveEventsStudioGuestLinkDestroy, [liveEventId], undefined, options);
+  }
+
+  /**
+   * Send a registrant their link again
+   *
+   * Emails the person the confirmation again, with the same join link, to the address on the
+   * registration. Works once a minute for each person: sooner is a 429. A person added with
+   * `"notify": false`, and an event nobody can join any more, are a 409. Returns no content.
+   */
+  sendRegistrationLink(liveEventId: string, registrationId: string, options?: RequestOptions): Promise<void> {
+    return this.sendNone(OPS.liveEventsRegistrationsLink, [liveEventId, registrationId], undefined, options);
   }
 }
 
@@ -636,8 +648,8 @@ export class LiveStreamsOperations extends ResourceBase {
    * Asks Lakeview to prepare a scheduled stream's live server now instead of waiting for
    * `preparation.prepares_at`, so the encoder can connect early. Read `preparation.state` on the stream until it
    * is `ready`. Asking again is safe. A preparation that goes unused expires, and the stream
-   * then reads `not_prepared` until its normal time. A stream that is not scheduled, has a
-   * feed, or runs on a server that prepares itself, returns a 409.
+   * then reads `not_prepared` until its normal time. A stream that starts in more than 4 hours, is not
+   * scheduled, has a feed, or runs on a server that prepares itself, returns a 409.
    */
   prepare(liveStreamId: string, options?: RequestOptions): Promise<M.LiveStream> {
     return this.sendOne(OPS.liveStreamsPrepare, [liveStreamId], undefined, options);
@@ -716,8 +728,10 @@ export class LiveStreamsOperations extends ResourceBase {
    * Add a restream destination
    *
    * Pushes the stream's feed to another platform too, such as LinkedIn, YouTube or Facebook.
-   * Every kind of live stream can have up to 5. A 6th is a 422. The change takes effect the next
-   * time the feed connects.
+   * Every kind of live stream can have up to 5. A 6th is a 422, and so is a stream of a team with
+   * dedicated live machines, or of any team while Lakeview does not send live events on. A stream
+   * that Lakeview Engine sends takes the change within seconds, any other the next time its feed
+   * connects.
    */
   addRestreamDestination(liveStreamId: string, params: M.AddRestreamDestinationParams, options?: RequestOptions): Promise<M.RestreamDestination> {
     return this.sendOne(OPS.liveStreamsRestreamDestinationsStore, [liveStreamId], params, options);
@@ -726,8 +740,9 @@ export class LiveStreamsOperations extends ResourceBase {
   /**
    * Change a restream destination
    *
-   * Changes its label, its address or its stream key. Send only the fields that change. The
-   * change takes effect the next time the feed connects.
+   * Changes its label, its address or its stream key. Send only the fields that change. A
+   * stream that Lakeview Engine sends takes the change within seconds, any other the next time
+   * its feed connects.
    */
   changeRestreamDestination(liveStreamId: string, restreamDestinationId: string, params?: M.ChangeRestreamDestinationParams, options?: RequestOptions): Promise<M.RestreamDestination> {
     return this.sendOne(OPS.liveStreamsRestreamDestinationsUpdate, [liveStreamId, restreamDestinationId], params, options);
@@ -736,7 +751,8 @@ export class LiveStreamsOperations extends ResourceBase {
   /**
    * Remove a restream destination
    *
-   * The feed stops going there the next time it connects. Returns no content.
+   * A stream that Lakeview Engine sends stops going there within seconds, any other the next time
+   * its feed connects. Returns no content.
    */
   removeRestreamDestination(liveStreamId: string, restreamDestinationId: string, options?: RequestOptions): Promise<void> {
     return this.sendNone(OPS.liveStreamsRestreamDestinationsDestroy, [liveStreamId, restreamDestinationId], undefined, options);
@@ -938,7 +954,8 @@ export class StatsOperations extends ResourceBase {
    * on another day counts again. A Play without that hash counts as one viewer. The totals are
    * counted each night for finished UTC days, so today's viewing is not in them yet, unless
    * Lakeview counted today early by hand. A Video that was not recorded from a live answers in
-   * the same shape, with an empty `live` part.
+   * the same shape, with an empty `live` part. The totals stay after the Video is deleted, and
+   * this call still returns them.
    */
   totals(videoId: string, options?: RequestOptions): Promise<M.VideoTotals> {
     return this.sendOne(OPS.videosTotalsShow, [videoId], undefined, options);
@@ -953,8 +970,10 @@ export class StatsOperations extends ResourceBase {
    * viewer, however often and on however many devices it was played. Viewing without a
    * `viewer_ref` has no row. The rows are counted each night for finished UTC days, so today's
    * viewing is not in them yet, unless Lakeview counted today early by hand. Pass `filter[viewer_ref]` for one viewer, or
-   * `filter[changed_since]` for the rows that changed since your last read. To get a percent,
-   * divide the seconds by the Video's `duration`.
+   * `filter[changed_since]` for the rows that changed since your last read. For a share
+   * of the Video, divide `on_demand_seconds_watched` by its `duration`. For a share of the live,
+   * divide `live_seconds_watched` by the time the Live Stream was on air. Never add the two.
+   * The rows stay after the Video is deleted, and this call still returns them.
    */
   viewers(videoId: string, params?: StatsViewersParams, options?: RequestOptions): List<M.ViewerRow> {
     return this.sendList(OPS.videosViewersIndex, [videoId], params, options);
@@ -1058,7 +1077,6 @@ export class TestAccountsOperations extends ResourceBase {
    * token and no body. The account can upload, caption, search and embed on localhost only,
    * every Video carries a TEST mark, and the account is deleted with everything in it when
    * it expires, unless a person opens `claim_url` first and keeps it as a Free account.
-   * Making one accepts the acceptable use policy.
    */
   create(options?: RequestOptions): Promise<M.TestAccount> {
     return this.sendOne(OPS.testAccountsStore, [], undefined, options);
@@ -1259,6 +1277,17 @@ export class VideosOperations extends ResourceBase {
   }
 
   /**
+   * Delete a tag
+   *
+   * Takes the tag off every Video that has it, deleted Videos included. The Videos are not
+   * changed in any other way: no `video.updated` webhook is sent for them, and their
+   * `updated_at` stays as it is. Find the tag's id in `GET /v1/tags`. Returns no content.
+   */
+  deleteTag(tagId: string, options?: RequestOptions): Promise<void> {
+    return this.sendNone(OPS.tagsDestroy, [tagId], undefined, options);
+  }
+
+  /**
    * Rename a tag
    *
    * Every Video that has the tag shows the new name. The name is normalized to lowercase words
@@ -1268,17 +1297,6 @@ export class VideosOperations extends ResourceBase {
    */
   renameTag(tagId: string, params: M.RenameTagParams, options?: RequestOptions): Promise<M.Tag> {
     return this.sendOne(OPS.tagsUpdate, [tagId], params, options);
-  }
-
-  /**
-   * Delete a tag
-   *
-   * Takes the tag off every Video that has it, deleted Videos included. The Videos are not
-   * changed in any other way: no `video.updated` webhook is sent for them, and their
-   * `updated_at` stays as it is. Find the tag's id in `GET /v1/tags`. Returns no content.
-   */
-  deleteTag(tagId: string, options?: RequestOptions): Promise<void> {
-    return this.sendNone(OPS.tagsDestroy, [tagId], undefined, options);
   }
 
   /**
@@ -1394,8 +1412,10 @@ export class VideosOperations extends ResourceBase {
   /**
    * Delete a Video
    *
-   * Deletes the Video and all its files, including the Source, and stops any processing still
-   * running. The files can't be recovered. Returns no content.
+   * The Video leaves the library at once, stops playing within about a minute, stops counting as
+   * storage, and any processing still running stops. It can't be brought back. Lakeview deletes
+   * its files, including the Source, 7 days later, unless it must keep them as evidence. Returns
+   * no content.
    */
   delete(videoId: string, options?: RequestOptions): Promise<void> {
     return this.sendNone(OPS.videosDestroy, [videoId], undefined, options);
@@ -1431,6 +1451,25 @@ export class VideosOperations extends ResourceBase {
    */
   playback(videoId: string, params?: VideosPlaybackParams, options?: RequestOptions): Promise<M.Playback> {
     return this.sendOne(OPS.videosPlaybackShow, [videoId], params, options);
+  }
+
+  /**
+   * Replace a Video's Source
+   *
+   * Uses the file from an Upload Session, with every part uploaded but not finalized, as the
+   * Video's new Source and reprocesses the Video. Corrections to the Transcript are dropped with
+   * the old file. Returns an Operation for the new job. A retry with the same Idempotency-Key
+   * returns the same Operation and doesn't process the file twice. The Operation's
+   * `preserved_caption_count` says how many captions were kept: one per language, and a caption
+   * a person uploaded or corrected before a machine translation. When two captions a person
+   * uploaded or corrected share a language, the replace is refused with a 422 that names the
+   * language, and nothing changes: delete the ones you don't need and send it again. Until the
+   * new Source is ready, uploading, correcting or deleting a caption can return 409. When
+   * the file doesn't fit your storage quota, you get `storage_quota_exceeded` (402) with the cost
+   * estimate in the error document's `meta.cost`.
+   */
+  replaceSource(videoId: string, params: VideosReplaceSourceParams, options?: RequestOptions): Promise<M.Operation> {
+    return this.sendOne(OPS.videosReplaceSource, [videoId], params, options);
   }
 
   /**
@@ -1491,25 +1530,6 @@ export class VideosOperations extends ResourceBase {
   }
 
   /**
-   * Replace a Video's Source
-   *
-   * Uses the file from an Upload Session, with every part uploaded but not finalized, as the
-   * Video's new Source and reprocesses the Video. Corrections to the Transcript are dropped with
-   * the old file. Returns an Operation for the new job. A retry with the same Idempotency-Key
-   * returns the same Operation and doesn't process the file twice. The Operation's
-   * `preserved_caption_count` says how many captions were kept: one per language, and a caption
-   * a person uploaded or corrected before a machine translation. When two captions a person
-   * uploaded or corrected share a language, the replace is refused with a 422 that names the
-   * language, and nothing changes: delete the ones you don't need and send it again. Until the
-   * new Source is ready, uploading, correcting or deleting a caption can return 409. When
-   * the file doesn't fit your storage quota, you get `storage_quota_exceeded` (402) with the cost
-   * estimate in the error document's `meta.cost`.
-   */
-  replaceSource(videoId: string, params: VideosReplaceSourceParams, options?: RequestOptions): Promise<M.Operation> {
-    return this.sendOne(OPS.videosReplaceSource, [videoId], params, options);
-  }
-
-  /**
    * List a Video's watch links
    *
    * Returns the Video's watch links that are still active, newest first. Revoked and expired
@@ -1542,6 +1562,22 @@ export class VideosOperations extends ResourceBase {
    */
   revokeWatchLink(watchLinkId: string, options?: RequestOptions): Promise<void> {
     return this.sendNone(OPS.watchLinksDestroy, [watchLinkId], undefined, options);
+  }
+}
+
+export class ViewersOperations extends ResourceBase {
+  /**
+   * Delete a viewer
+   *
+   * Removes one person from the record of who watched, for example when they ask you to erase
+   * their data: their Viewer Row on every Video of your Team, deleted Videos included, and
+   * their minutes of every live. Plays and minutes watched stay in the totals, without the
+   * person. This cannot be undone. A viewer nobody recorded answers the same way, so the call
+   * is safe to repeat. If the person watches again with the same `viewer_ref`, a new row
+   * starts. Returns no content.
+   */
+  delete(viewerRefId: string, options?: RequestOptions): Promise<void> {
+    return this.sendNone(OPS.viewersDestroy, [viewerRefId], undefined, options);
   }
 }
 
@@ -1659,6 +1695,7 @@ export class GeneratedClient {
   readonly testAccounts: TestAccountsOperations;
   readonly uploads: UploadsOperations;
   readonly videos: VideosOperations;
+  readonly viewers: ViewersOperations;
   readonly webhookEndpoints: WebhookEndpointsOperations;
 
   constructor(http: Http, parts: Partial<GeneratedClient> = {}) {
@@ -1681,6 +1718,7 @@ export class GeneratedClient {
     this.testAccounts = parts.testAccounts ?? new TestAccountsOperations(http);
     this.uploads = parts.uploads ?? new UploadsOperations(http);
     this.videos = parts.videos ?? new VideosOperations(http);
+    this.viewers = parts.viewers ?? new ViewersOperations(http);
     this.webhookEndpoints = parts.webhookEndpoints ?? new WebhookEndpointsOperations(http);
   }
 }
@@ -1917,6 +1955,11 @@ export type VideosPlaybackParams = {
   viewerRef?: string;
 };
 
+export type VideosReplaceSourceParams = M.ReplaceVideoSourceParams & {
+  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
+  include?: "subject"[];
+};
+
 export type VideosArchiveParams = {
   /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
   include?: ("renditions" | "assets" | "audio_tracks" | "latest_processing_job" | "folder")[];
@@ -1943,11 +1986,6 @@ export type VideosRetryFailedParams = {
 };
 
 export type VideosRetryFailedDryRunParams = {
-  /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
-  include?: "subject"[];
-};
-
-export type VideosReplaceSourceParams = M.ReplaceVideoSourceParams & {
   /** The related resources to return in `included`, separated by commas. Any other name is a 422 `validation_failed` error on `include`. */
   include?: "subject"[];
 };
