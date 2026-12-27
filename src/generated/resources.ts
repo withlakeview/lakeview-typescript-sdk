@@ -648,8 +648,8 @@ export class LiveStreamsOperations extends ResourceBase {
    * Asks Lakeview to prepare a scheduled stream's live server now instead of waiting for
    * `preparation.prepares_at`, so the encoder can connect early. Read `preparation.state` on the stream until it
    * is `ready`. Asking again is safe. A preparation that goes unused expires, and the stream
-   * then reads `not_prepared` until its normal time. A stream that is not scheduled, has a
-   * feed, or runs on a server that prepares itself, returns a 409.
+   * then reads `not_prepared` until its normal time. A stream that starts in more than 4 hours, is not
+   * scheduled, has a feed, or runs on a server that prepares itself, returns a 409.
    */
   prepare(liveStreamId: string, options?: RequestOptions): Promise<M.LiveStream> {
     return this.sendOne(OPS.liveStreamsPrepare, [liveStreamId], undefined, options);
