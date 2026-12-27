@@ -22,7 +22,7 @@ import { Lakeview } from '@withlakeview/sdk';
 const lakeview = new Lakeview({ token: process.env.LAKEVIEW_API_TOKEN });
 ```
 
-Client options: `token`, `baseUrl` (default `https://withlakeview.com/api/v1`, version included), `fetch` (a proxy or a test double), `timeoutMs` (one try of one API request, default 8000), `sleep` (replaces the waits between tries, for tests).
+Client options: `token`, `baseUrl` (default `https://withlakeview.com/api/v1`, version included), `fetch` (a proxy or a test double), `timeoutMs` (one try of one API request, default 8000, or 30000 to finalize an upload or replace a Source; a value you set holds for every request), `sleep` (replaces the waits between tries, for tests).
 
 Every part of the API is a property of the client: `apiTokens`, `assets`, `audioTracks`, `capabilities`, `exports`, `fieldSchemas`, `folders`, `imports`, `liveEvents`, `liveStreams`, `operations`, `renditions`, `screenings`, `search`, `stats`, `team`, `testAccounts`, `uploads`, `videos`, `viewers`, `webhookEndpoints`.
 

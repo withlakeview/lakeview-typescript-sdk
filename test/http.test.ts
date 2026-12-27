@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { inspect } from 'node:util';
-import { Lakeview, LakeviewError } from '../src/index.ts';
+import { Lakeview, LakeviewError, type ClientOptions } from '../src/index.ts';
 import { apiError, fakeClient, json, videoResource } from './support/fake.ts';
 
 test('the default API address is production, and any other can be set', async () => {
@@ -74,6 +74,46 @@ test('an API request that takes longer than the time limit counts as unanswered'
     clearTimeout(alive);
   }
   assert.equal(tries, 3);
+});
+
+/** Every answer takes 26 seconds. All times, the SDK's limits too, are divided by 50, so a test does not wait that long. */
+function slowClient(t: TestContext, options: ClientOptions = {}) {
+  const limit = AbortSignal.timeout;
+  t.mock.method(AbortSignal, 'timeout', (milliseconds: number) => limit.call(AbortSignal, milliseconds / 50));
+  const tries: string[] = [];
+  const lakeview = new Lakeview({
+    sleep: async () => {},
+    fetch: (input, init) =>
+      new Promise((resolve, reject) => {
+        tries.push(new URL(String(input)).pathname);
+        const answer = setTimeout(() => resolve(json({ data: videoResource('vid-1') })), 26_000 / 50);
+        init!.signal!.addEventListener('abort', () => {
+          clearTimeout(answer);
+          reject(init!.signal!.reason);
+        });
+      }),
+    ...options,
+  });
+  return { lakeview, tries };
+}
+
+const FINALIZE = { parts: [{ partNumber: 1, etag: '"a"' }] };
+
+test('a call that finishes an upload waits for an answer that takes 26 seconds, and any other call does not', async (t) => {
+  const { lakeview, tries } = slowClient(t);
+  assert.equal((await lakeview.uploads.finalize('u-1', FINALIZE)).id, 'vid-1');
+  // The answer is a Video, so the next two cannot read it. That it arrived on the first try is the point.
+  await lakeview.audioTracks.finalizeUpload('vid-1', 'u-2', { ...FINALIZE, declaredDurationSeconds: 9 }).catch((error) => assert.notEqual(error.kind, 'transport'));
+  await lakeview.videos.replaceSource('vid-1', { ...FINALIZE, uploadSessionId: 'u-3' }).catch((error) => assert.notEqual(error.kind, 'transport'));
+  await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'transport' });
+  const video = '/api/v1/videos/vid-1';
+  assert.deepEqual(tries, ['/api/v1/uploads/u-1/finalize', `${video}/audio-track-uploads/u-2/finalize`, `${video}/replace-source`, video, video, video]);
+});
+
+test('a timeoutMs of the caller holds for a finalize call too', async (t) => {
+  const { lakeview, tries } = slowClient(t, { timeoutMs: 5_000 });
+  await assert.rejects(lakeview.uploads.finalize('u-1', FINALIZE), { kind: 'transport' });
+  assert.equal(tries.length, 3);
 });
 
 test("the caller's signal stops a call without another try", async () => {
