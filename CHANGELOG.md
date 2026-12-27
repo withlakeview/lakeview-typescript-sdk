@@ -2,7 +2,9 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## [0.5.0] - 2026-12-28
+
+A registrant's link again, deleting a viewer, an Operation's subject, and more time for a call that finishes an upload. Nothing needs a change in your code.
 
 - `liveEvents.sendRegistrationLink()` emails a registrant their join link again. `viewers.delete()` removes one person from the record of who watched.
 - An Operation has `subject`, the Video the work is for, when the call asks for it with `include`.
