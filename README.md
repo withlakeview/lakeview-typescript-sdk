@@ -258,7 +258,7 @@ Some answers hold a credential: a test account's token, a stream key, a webhook 
 | `token` | Your API token. Without it the API answers 401. |
 | `baseUrl` | The API address, version included. Defaults to `https://withlakeview.com/api/v1`. |
 | `fetch` | Used in place of the runtime's own `fetch`, for a proxy or a test. |
-| `timeoutMs` | How long one try of an API request may take. Defaults to 8000, and to 300000 for a request that carries a file. |
+| `timeoutMs` | How long one try of an API request may take. Defaults to 8000, to 30000 for a call that finalizes an upload, and to 300000 for a request that carries a file. A value you set holds for every request, so set at least 30000 if you upload. |
 | `sleep` | Used in place of a real wait between tries, for a test. |
 
 Each call also takes its own options as the last argument: `signal` to stop it, and `idempotencyKey` to repeat a write safely from another process. A call that takes parameters takes them before the options, so `videos.reprocess(videoId, undefined, { signal })` passes options and no parameters.

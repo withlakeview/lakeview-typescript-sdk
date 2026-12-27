@@ -7,6 +7,7 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 - `liveEvents.sendRegistrationLink()` emails a registrant their join link again. `viewers.delete()` removes one person from the record of who watched.
 - An Operation has `subject`, the Video the work is for, when the call asks for it with `include`.
 - A Live Event has `registrationLimit`. Booking a meeting takes `participantsTold`: you confirm that the people in the call know that it is recorded and shown live.
+- A call that finalizes an upload now has 30 seconds for its answer instead of 8. Lakeview can take 25 seconds to finalize a large file, and the SDK could report a failure although the Video was made. A `timeoutMs` you set still holds for every request.
 
 ## [0.4.0] - 2026-12-26
 
