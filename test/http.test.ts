@@ -76,7 +76,7 @@ test('an API request that takes longer than the time limit counts as unanswered'
   assert.equal(tries, 3);
 });
 
-/** Real time runs 50 times faster than the SDK's time limits, and every answer takes 12 of its seconds. */
+/** Every answer takes 26 seconds. All times, the SDK's limits too, are divided by 50, so a test does not wait that long. */
 function slowClient(t: TestContext, options: ClientOptions = {}) {
   const limit = AbortSignal.timeout;
   t.mock.method(AbortSignal, 'timeout', (milliseconds: number) => limit.call(AbortSignal, milliseconds / 50));
@@ -86,7 +86,7 @@ function slowClient(t: TestContext, options: ClientOptions = {}) {
     fetch: (input, init) =>
       new Promise((resolve, reject) => {
         tries.push(new URL(String(input)).pathname);
-        const answer = setTimeout(() => resolve(json({ data: videoResource('vid-1') })), 12_000 / 50);
+        const answer = setTimeout(() => resolve(json({ data: videoResource('vid-1') })), 26_000 / 50);
         init!.signal!.addEventListener('abort', () => {
           clearTimeout(answer);
           reject(init!.signal!.reason);
@@ -99,7 +99,7 @@ function slowClient(t: TestContext, options: ClientOptions = {}) {
 
 const FINALIZE = { parts: [{ partNumber: 1, etag: '"a"' }] };
 
-test('a call that finishes an upload waits for an answer that takes 12 seconds, and any other call does not', async (t) => {
+test('a call that finishes an upload waits for an answer that takes 26 seconds, and any other call does not', async (t) => {
   const { lakeview, tries } = slowClient(t);
   assert.equal((await lakeview.uploads.finalize('u-1', FINALIZE)).id, 'vid-1');
   // The answer is a Video, so the next two cannot read it. That it arrived on the first try is the point.
