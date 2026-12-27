@@ -288,7 +288,7 @@ Install the SDK's agent skill into your project with `npx skills add withlakevie
 
 ## Versioning and support
 
-Releases follow [Semantic Versioning](https://semver.org) and are listed in the [changelog](https://github.com/withlakeview/lakeview-typescript-sdk/blob/main/CHANGELOG.md). While the version is 0.x, a breaking change raises the minor version, so `^0.1.0` takes fixes and new features only.
+Releases follow [Semantic Versioning](https://semver.org) and are listed in the [changelog](https://github.com/withlakeview/lakeview-typescript-sdk/blob/main/CHANGELOG.md). While the version is 0.x, a breaking change raises the minor version, so a `^` range takes fixes and new features only.
 
 Report a bug or ask a question in [GitHub issues](https://github.com/withlakeview/lakeview-typescript-sdk/issues). For your Lakeview account, write to support@withlakeview.com.
 
