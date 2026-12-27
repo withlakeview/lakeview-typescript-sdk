@@ -7,7 +7,7 @@ paths:
 
 ## One rule, one place
 
-A wire rule, a mapping or a default is written once, and every other site calls it. An error code maps to its category in one table; a poll bound or a clamp is one constant; every API request goes through `Http.send` and every storage request through `Http.storage`.
+A wire rule, a mapping or a default is written once, and every other site calls it. An error code maps to its category in one table; a clamp is one constant; every API request goes through `Http.send` and every storage request through `Http.putPart`.
 
 ## Generated code stays generated
 
