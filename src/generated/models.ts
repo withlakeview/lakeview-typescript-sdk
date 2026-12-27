@@ -1450,7 +1450,7 @@ export interface LivePlayback {
    * stream is live and for a short time after it ends, so players can finish the last
    * segments. For a `realtime` stream it is a low-latency HLS URL, set only while the
    * stream is live. When a `realtime` stream is at its limit of people watching, it is
-   * the stream's normal-latency HLS instead (about 15 seconds behind), with `whep_url`
+   * the stream's normal-latency HLS instead (about 20 seconds behind), with `whep_url`
    * null. Ask again at the next renewal: a viewer gets low latency once a place frees.
    */
   masterUrl: string | null;
@@ -1582,13 +1582,13 @@ export interface LiveStreamCredential {
    */
   recordingPending: boolean;
   /**
-   * How far behind the source viewers are. `normal` plays over HLS, about 15 to 20
+   * How far behind the source viewers are. `normal` plays over HLS, about 20
    * seconds behind. `realtime` is only available on meeting streams and Studio streams. At
    * present its viewers are about 22 seconds behind.
    *
    * | |
    * |---|
-   * | `normal` <br/> HLS in 6-second segments, about 15 to 20 seconds behind the source. The default. |
+   * | `normal` <br/> HLS in 6-second segments, about 20 seconds behind the source. The default. |
    * | `realtime` <br/> WebRTC (WHEP), with low-latency HLS as a fallback, measured at about 22 seconds behind the source. Meeting and Studio streams only. |
    */
   latencyTier: LiveStreamLatencyTier;
@@ -1718,7 +1718,7 @@ export interface LiveStreamCredential {
  *
  * | |
  * |---|
- * | `normal` <br/> HLS in 6-second segments, about 15 to 20 seconds behind the source. The default. |
+ * | `normal` <br/> HLS in 6-second segments, about 20 seconds behind the source. The default. |
  * | `realtime` <br/> WebRTC (WHEP), with low-latency HLS as a fallback, measured at about 22 seconds behind the source. Meeting and Studio streams only. |
  */
 export type LiveStreamLatencyTier = "normal" | "realtime";
@@ -1807,13 +1807,13 @@ export interface LiveStream {
    */
   recordingPending: boolean;
   /**
-   * How far behind the source viewers are. `normal` plays over HLS, about 15 to 20
+   * How far behind the source viewers are. `normal` plays over HLS, about 20
    * seconds behind. `realtime` is only available on meeting streams and Studio streams. At
    * present its viewers are about 22 seconds behind.
    *
    * | |
    * |---|
-   * | `normal` <br/> HLS in 6-second segments, about 15 to 20 seconds behind the source. The default. |
+   * | `normal` <br/> HLS in 6-second segments, about 20 seconds behind the source. The default. |
    * | `realtime` <br/> WebRTC (WHEP), with low-latency HLS as a fallback, measured at about 22 seconds behind the source. Meeting and Studio streams only. |
    */
   latencyTier: LiveStreamLatencyTier;
@@ -2373,9 +2373,9 @@ export interface ReserveLiveStreamParams {
    */
   source?: LiveStreamReserveSource;
   /**
-   * How far behind the source viewers are. `normal`, the default, is HLS, about 15 to 20
-   * seconds behind, and the only tier your own encoder may use. `realtime` is only
-   * for meeting and Studio streams. Its viewers are about 22 seconds behind.
+   * How far behind the source viewers are. `normal`, the default, is HLS, about 20 seconds
+   * behind, and the only tier your own encoder may use. `realtime` is only for
+   * meeting and Studio streams. Its viewers are about 22 seconds behind.
    */
   latencyTier?: "normal";
   /**
