@@ -24,10 +24,7 @@ export interface AddLiveEventRegistrationParams {
   notify?: boolean;
 }
 
-/**
- * A place the Live Stream's feed is also pushed to. The change takes effect the next time the
- * feed connects.
- */
+/** A place the Live Stream's feed is also pushed to. */
 export interface AddRestreamDestinationParams {
   /** A name for the destination, shown to the host. At most 255 characters. */
   label: string;
@@ -257,7 +254,7 @@ export interface CaptionTranslation {
   detail: string | null;
 }
 
-/** Send only the fields that change. The change takes effect the next time the feed connects. */
+/** Send only the fields that change. */
 export interface ChangeRestreamDestinationParams {
   /** A name for the destination, shown to the host. At most 255 characters. */
   label?: string;
@@ -476,6 +473,14 @@ export interface CreateMeetingBridgeParams {
    * call are made from the recording afterwards, in the language spoken.
    */
   inEnglish: boolean;
+  /**
+   * Confirms that the people in the call are told that it is
+   * recorded and shown live. Lakeview keeps who confirmed it and when, and the bot also
+   * writes it in the call's chat when it joins. Send `true` once you have told them, or
+   * will before the call. `false` returns a 422. A booking without this field still
+   * works and counts as not confirmed.
+   */
+  participantsTold?: boolean;
   /**
    * The id of an earlier Live Stream of yours. Its restream destinations are copied to
    * the new stream, stream keys included, so a moved event keeps pushing to the same
@@ -1266,7 +1271,9 @@ export interface ImportOperation {
    * while nothing has failed. The reasons: `blocked_address` (the URL points at a
    * private or internal address), `unreadable` (the source refused the file or has
    * none there, such as a 403 or a 404), `too_large`, `empty`, `interrupted`,
-   * `storage_full`, `reconnect_required` and `unexpected`.
+   * `too_slow` (the download took almost an hour), `server_full` (Lakeview had no
+   * room to receive the file; try again later), `storage_full`, `reconnect_required`,
+   * `vimeo_file_unavailable` and `unexpected`.
    */
   failures: {
     /** Why the files failed, such as `blocked_address` or `unreadable`. */
@@ -1374,6 +1381,8 @@ export interface LiveEvent {
   pageUrl: string | null;
   /** Whether the event and its replay play only in embeds on your Team's allowed sites. */
   embedOnly: boolean;
+  /** How many people can register for the event. Null for no limit. */
+  registrationLimit: number | null;
   /**
    * The Live Stream the event goes live on; go live and end with its calls. Null for a
    * `video` event, which needs none, and for a `studio` event until the Studio first
@@ -1574,13 +1583,13 @@ export interface LiveStreamCredential {
   recordingPending: boolean;
   /**
    * How far behind the source viewers are. `normal` plays over HLS, about 15 to 20
-   * seconds behind. `realtime` plays over WebRTC, about 2 to 4 seconds behind, and is
-   * only available on meeting streams and Studio streams.
+   * seconds behind. `realtime` is only available on meeting streams and Studio streams. At
+   * present its viewers are about 22 seconds behind.
    *
    * | |
    * |---|
    * | `normal` <br/> HLS in 6-second segments, about 15 to 20 seconds behind the source. The default. |
-   * | `realtime` <br/> WebRTC (WHEP), with low-latency HLS as a fallback, about 2 to 4 seconds behind the source. Meeting and Studio streams only. |
+   * | `realtime` <br/> WebRTC (WHEP), with low-latency HLS as a fallback, measured at about 22 seconds behind the source. Meeting and Studio streams only. |
    */
   latencyTier: LiveStreamLatencyTier;
   /**
@@ -1645,7 +1654,9 @@ export interface LiveStreamCredential {
    * explains a failure (null otherwise), `platform` is `zoom`, `teams` or `meet`, and
    * `in_english` says whether the call was booked as English, which gives it a live
    * transcript. `recording_source` says which recording the replay came from:
-   * `meeting_provider` or `engine`, and null until one is picked.
+   * `meeting_provider` or `engine`, and null until one is picked. `participants_told_at`
+   * is when you confirmed that the people in the call are told it is recorded, and
+   * `chat_notice` says whether the bot's own message in the chat was `sent` or `failed`.
    */
   bridge: {
     /** The Meeting Bot's state, such as `joining`, `waiting_room`, `in_call` or `ended`. */
@@ -1670,11 +1681,21 @@ export interface LiveStreamCredential {
      * the meeting service had none). Null until a recording is picked.
      */
     recordingSource: string | null;
+    /**
+     * When you confirmed, with `participants_told`, that the people in the call are told
+     * it is recorded and shown live. Null when nobody confirmed it.
+     */
+    participantsToldAt: string | null;
+    /**
+     * What became of the message the bot writes in the call's chat when it joins, which
+     * says that the call is recorded and shown live: `sent` or `failed`. `sent` means the
+     * meeting service took it, not that everyone saw it. Null until the bot is in the call.
+     */
+    chatNotice: string | null;
   } | null;
   /**
    * Where else the stream's feed is pushed, oldest first, at most 5. Each has the same
-   * fields as a restream destination, with its `id`. A change takes effect the next
-   * time the feed connects.
+   * fields as a restream destination, with its `id`.
    */
   restreamDestinations: Record<string, unknown>[];
   /**
@@ -1698,7 +1719,7 @@ export interface LiveStreamCredential {
  * | |
  * |---|
  * | `normal` <br/> HLS in 6-second segments, about 15 to 20 seconds behind the source. The default. |
- * | `realtime` <br/> WebRTC (WHEP), with low-latency HLS as a fallback, about 2 to 4 seconds behind the source. Meeting and Studio streams only. |
+ * | `realtime` <br/> WebRTC (WHEP), with low-latency HLS as a fallback, measured at about 22 seconds behind the source. Meeting and Studio streams only. |
  */
 export type LiveStreamLatencyTier = "normal" | "realtime";
 
@@ -1787,13 +1808,13 @@ export interface LiveStream {
   recordingPending: boolean;
   /**
    * How far behind the source viewers are. `normal` plays over HLS, about 15 to 20
-   * seconds behind. `realtime` plays over WebRTC, about 2 to 4 seconds behind, and is
-   * only available on meeting streams and Studio streams.
+   * seconds behind. `realtime` is only available on meeting streams and Studio streams. At
+   * present its viewers are about 22 seconds behind.
    *
    * | |
    * |---|
    * | `normal` <br/> HLS in 6-second segments, about 15 to 20 seconds behind the source. The default. |
-   * | `realtime` <br/> WebRTC (WHEP), with low-latency HLS as a fallback, about 2 to 4 seconds behind the source. Meeting and Studio streams only. |
+   * | `realtime` <br/> WebRTC (WHEP), with low-latency HLS as a fallback, measured at about 22 seconds behind the source. Meeting and Studio streams only. |
    */
   latencyTier: LiveStreamLatencyTier;
   /**
@@ -1858,7 +1879,9 @@ export interface LiveStream {
    * explains a failure (null otherwise), `platform` is `zoom`, `teams` or `meet`, and
    * `in_english` says whether the call was booked as English, which gives it a live
    * transcript. `recording_source` says which recording the replay came from:
-   * `meeting_provider` or `engine`, and null until one is picked.
+   * `meeting_provider` or `engine`, and null until one is picked. `participants_told_at`
+   * is when you confirmed that the people in the call are told it is recorded, and
+   * `chat_notice` says whether the bot's own message in the chat was `sent` or `failed`.
    */
   bridge: {
     /** The Meeting Bot's state, such as `joining`, `waiting_room`, `in_call` or `ended`. */
@@ -1883,11 +1906,21 @@ export interface LiveStream {
      * the meeting service had none). Null until a recording is picked.
      */
     recordingSource: string | null;
+    /**
+     * When you confirmed, with `participants_told`, that the people in the call are told
+     * it is recorded and shown live. Null when nobody confirmed it.
+     */
+    participantsToldAt: string | null;
+    /**
+     * What became of the message the bot writes in the call's chat when it joins, which
+     * says that the call is recorded and shown live: `sent` or `failed`. `sent` means the
+     * meeting service took it, not that everyone saw it. Null until the bot is in the call.
+     */
+    chatNotice: string | null;
   } | null;
   /**
    * Where else the stream's feed is pushed, oldest first, at most 5. Each has the same
-   * fields as a restream destination, with its `id`. A change takes effect the next
-   * time the feed connects.
+   * fields as a restream destination, with its `id`.
    */
   restreamDestinations: Record<string, unknown>[];
 }
@@ -1978,7 +2011,7 @@ export interface Operation {
   type: string;
   /** Where the work stands. `succeeded`, `failed` and `cancelled` are final; poll until you see one of them. */
   status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
-  /** Why unfinished work is waiting, for example for processing capacity, so a poll that stays at 0% is not mistaken for a stuck one. Null when there is nothing to explain, and always null once the Operation has finished. */
+  /** Always null: Lakeview gives no reason why work waits, and never sends the words listed here. Poll until `status` is final. The field and its words stay so that existing clients and SDKs keep working. */
   statusReason: "awaiting_capacity" | "awaiting_source_measurement" | "awaiting_larger_capacity" | null;
   /** How far the work has got, overall and for each stage. */
   progress: {
@@ -2025,6 +2058,8 @@ export interface Operation {
   cost: OperationCost | null;
   /** Only in the answer to a replace-source call: how many captions a person wrote or uploaded were kept by the replace. The new Source may not match their timings, so they may need a review. Null in every other answer, also when the same Operation is polled later. */
   preservedCaptionCount: number | null;
+  /** The Video the work is for. Only in the answer to a call with `include=subject`. Present only when the request asked for it with `include`. */
+  subject?: Video | null;
 }
 
 export interface Playback {
@@ -2339,8 +2374,8 @@ export interface ReserveLiveStreamParams {
   source?: LiveStreamReserveSource;
   /**
    * How far behind the source viewers are. `normal`, the default, is HLS, about 15 to 20
-   * seconds behind, and the only tier your own encoder may use. `realtime` is WebRTC,
-   * about 2 to 4 seconds behind, and only for meeting and Studio streams.
+   * seconds behind, and the only tier your own encoder may use. `realtime` is only
+   * for meeting and Studio streams. Its viewers are about 22 seconds behind.
    */
   latencyTier?: "normal";
   /**
@@ -2565,6 +2600,14 @@ export interface StoreLiveEventParams {
   screenShare?: ScreenShareLayout;
   /** For a `meeting` event: whether the meeting is held in English. True when left out. */
   inEnglish?: boolean;
+  /**
+   * For a `meeting` event: confirms that the people in the call are told that it is
+   * recorded and shown live. Lakeview keeps who confirmed it and when, and the bot also
+   * writes it in the call's chat when it joins. Send `true` once you have told them, or
+   * will before the call. `false` returns a 422. A booking without this field still
+   * works and counts as not confirmed.
+   */
+  participantsTold?: boolean;
   /**
    * For an `encoder` event: whether the stream lands in your library as a Video when it ends.
    * True when left out.
@@ -2811,7 +2854,10 @@ export interface Transcript {
 }
 
 export interface UpdateLiveEventParams {
-  /** The event's name, shown on its page. */
+  /**
+   * The event's name, shown on its page, in its emails and on its replay. Registrants are
+   * not told of a new one.
+   */
   title?: string;
   /** What the event is about, shown on its page. Null clears it. */
   description?: string | null;
@@ -2821,6 +2867,14 @@ export interface UpdateLiveEventParams {
    * how they register can no longer change.
    */
   registrationMode?: "open" | "form" | "sso";
+  /**
+   * How many people can register, or null for no limit. Once that many are registered, the
+   * sign-up page says that all places are taken, and adding a registration is a 409. A
+   * place comes free when somebody cancels or you remove a registration. A limit below
+   * the number already registered removes nobody. Sent on its own, it can be changed in
+   * every state.
+   */
+  registrationLimit?: number | null;
   /** For `sso`: the codes of the SSO connections people may sign in with. */
   ssoConnections?: string[];
   /**
@@ -3195,9 +3249,10 @@ export interface ViewerRow {
   /** The id your page passed to the player for this viewer, as it was sent. */
   viewerRef: string;
   /**
-   * The seconds this viewer watched of the Live Stream the Video was recorded from: 60
-   * for each minute of the live they watched, a minute counted once. 0 for a Video that
-   * was not recorded from a live.
+   * The seconds this viewer watched of the Live Stream the Video was recorded from. Each
+   * minute of the live they watched any part of counts as 60 seconds, once. 0 for a Video
+   * that was not recorded from a live. Do not add it to `on_demand_seconds_watched`: the
+   * same part can be in both.
    */
   liveSecondsWatched: number;
   /**
