@@ -99,14 +99,15 @@ function slowClient(t: TestContext, options: ClientOptions = {}) {
 
 const FINALIZE = { parts: [{ partNumber: 1, etag: '"a"' }] };
 
-test('a finalize call waits for an answer that takes 12 seconds, and any other call does not', async (t) => {
+test('a call that finishes an upload waits for an answer that takes 12 seconds, and any other call does not', async (t) => {
   const { lakeview, tries } = slowClient(t);
   assert.equal((await lakeview.uploads.finalize('u-1', FINALIZE)).id, 'vid-1');
-  // The answer is no Audio Track, so reading it may fail. That it arrived on the first try is the point.
+  // The answer is a Video, so the next two cannot read it. That it arrived on the first try is the point.
   await lakeview.audioTracks.finalizeUpload('vid-1', 'u-2', { ...FINALIZE, declaredDurationSeconds: 9 }).catch((error) => assert.notEqual(error.kind, 'transport'));
+  await lakeview.videos.replaceSource('vid-1', { ...FINALIZE, uploadSessionId: 'u-3' }).catch((error) => assert.notEqual(error.kind, 'transport'));
   await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'transport' });
   const video = '/api/v1/videos/vid-1';
-  assert.deepEqual(tries, ['/api/v1/uploads/u-1/finalize', `${video}/audio-track-uploads/u-2/finalize`, video, video, video]);
+  assert.deepEqual(tries, ['/api/v1/uploads/u-1/finalize', `${video}/audio-track-uploads/u-2/finalize`, `${video}/replace-source`, video, video, video]);
 });
 
 test('a timeoutMs of the caller holds for a finalize call too', async (t) => {
