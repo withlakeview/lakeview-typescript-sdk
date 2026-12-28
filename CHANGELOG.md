@@ -8,6 +8,8 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 - An Operation has `subject`, the Video the work is for, when the call asks for it with `include`.
 - A Live Event has `registrationLimit`. Booking a meeting takes `participantsTold`: you confirm that the people in the call know that it is recorded and shown live.
 - A call that finalizes an upload or replaces a Video's Source now has 30 seconds for its answer instead of 8. Lakeview can take 25 seconds to finalize a large file, and the SDK could report a failure although the Video was made. A `timeoutMs` you set still holds for every request.
+- A Watch Link and a Folder Share Link can allow downloads: `allowsDownload: true` on `videos.createWatchLink()` or `folders.createShareLink()` lets anyone who has the link also save the source file, with no login. It is off by default and needs a paid plan, and a Watch Link with a viewer watermark cannot have it. Created and listed links have `allowsDownload`.
+- `videos.updateWatchLink()` and `folders.updateShareLink()` turn `allowsDownload` on or off for a link that was already sent. The link's address stays the same. After it is turned off, a download address that someone already got works for up to 24 hours.
 
 ## [0.4.0] - 2026-12-26
 

@@ -78,6 +78,16 @@ export interface AddedLiveEventRegistration {
   joinUrl: string;
 }
 
+/** The Allow download choice of a link that was already made. Nothing else on a link can be changed. */
+export interface AllowsDownloadParams {
+  /**
+   * True lets anyone who has the link also save the source file of each Video it covers,
+   * with no login. It needs a paid plan, and a link with a `viewer_watermark` cannot have
+   * it. False makes the link for watching only, and is accepted on every plan.
+   */
+  allowsDownload: boolean;
+}
+
 export interface ApiError {
   errors: {
     /** The HTTP status as a string. */
@@ -383,6 +393,13 @@ export interface CreateFolderShareLinkParams {
    */
   label?: string | null;
   /**
+   * True lets anyone who has the link also save the source file of each Video in the Folder
+   * and in the Folders inside it, with no login. Defaults to false, which is for watching
+   * only. It needs a paid plan. A recording whose file can hold more than viewers saw is for
+   * watching only through every link.
+   */
+  allowsDownload?: boolean;
+  /**
    * How long the link keeps opening, counted from now: `1h`, `24h`, `7d` or `30d`, or
    * `none` for a link that never expires. It is a preset choice, not a date. On the Free
    * plan only `1h` and `24h` are accepted.
@@ -631,6 +648,12 @@ export interface CreateWatchLinkParams {
    */
   viewerWatermark?: string | null;
   /**
+   * True lets anyone who has the link also save the Video's source file, with no login.
+   * Defaults to false, which is for watching only. It needs a paid plan, and a link with a
+   * `viewer_watermark` cannot have it.
+   */
+  allowsDownload?: boolean;
+  /**
    * How long the link keeps opening, counted from now: `1h`, `24h`, `7d` or `30d`, or
    * `none` for a link that never expires. It is a preset choice, not a date. On the Free
    * plan only `1h` and `24h` are accepted.
@@ -652,6 +675,13 @@ export interface CreatedFolderShareLink {
    * given.
    */
   label: string | null;
+  /**
+   * True when anyone who has the link may also save the source file of each Video it covers,
+   * except a recording whose file can hold more than viewers saw. False when the link is for
+   * watching only. The choice stays true after the team moves to the Free plan, but the link
+   * gives no download there.
+   */
+  allowsDownload: boolean;
   /**
    * `active` while the link opens, `expired` once `expires_at` has passed, and `revoked`
    * once it has been revoked.
@@ -690,6 +720,12 @@ export interface CreatedWatchLink {
    * recording shows who the link was given to. Null when there is no watermark.
    */
   viewerWatermark: string | null;
+  /**
+   * True when anyone who has the link may also save the Video's source file. False when
+   * the link is for watching only. The choice stays true after the team moves to the Free
+   * plan, but the link gives no download there.
+   */
+  allowsDownload: boolean;
   /**
    * `active` while the link opens, `expired` once `expires_at` has passed, and `revoked`
    * once it has been revoked.
@@ -1181,6 +1217,13 @@ export interface FolderShareLink {
    * given.
    */
   label: string | null;
+  /**
+   * True when anyone who has the link may also save the source file of each Video it covers,
+   * except a recording whose file can hold more than viewers saw. False when the link is for
+   * watching only. The choice stays true after the team moves to the Free plan, but the link
+   * gives no download there.
+   */
+  allowsDownload: boolean;
   /**
    * `active` while the link opens, `expired` once `expires_at` has passed, and `revoked`
    * once it has been revoked.
@@ -3286,6 +3329,12 @@ export interface WatchLink {
    * recording shows who the link was given to. Null when there is no watermark.
    */
   viewerWatermark: string | null;
+  /**
+   * True when anyone who has the link may also save the Video's source file. False when
+   * the link is for watching only. The choice stays true after the team moves to the Free
+   * plan, but the link gives no download there.
+   */
+  allowsDownload: boolean;
   /**
    * `active` while the link opens, `expired` once `expires_at` has passed, and `revoked`
    * once it has been revoked.
