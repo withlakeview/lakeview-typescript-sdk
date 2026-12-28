@@ -29,7 +29,7 @@ test('every operation in the spec is sent with its method and path', () => {
       assert.equal(`/v1${ours.path}`, path, operation.operationId);
     }
   }
-  assert.equal(count, 130);
+  assert.equal(count, 132);
   assert.equal(new Set(generated.keys()).size, count);
 });
 
