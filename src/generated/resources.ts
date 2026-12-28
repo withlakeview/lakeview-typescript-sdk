@@ -218,6 +218,19 @@ export class FoldersOperations extends ResourceBase {
   }
 
   /**
+   * Change a Folder share link
+   *
+   * Turns `allows_download` on or off for a link that was already sent. The link's address stays
+   * the same and is not in the answer. After it is turned off, a download address that someone
+   * already got works for up to 24 hours. Turning it on needs a paid plan. A revoked or expired
+   * link answers 409. A watch link id answers 403; change it through
+   * `PATCH /watch-links/{watchLink}`.
+   */
+  updateShareLink(shareLinkId: string, params: M.AllowsDownloadParams, options?: RequestOptions): Promise<M.FolderShareLink> {
+    return this.sendOne(OPS.folderShareLinksUpdate, [shareLinkId], params, options);
+  }
+
+  /**
    * Revoke a Folder share link
    *
    * The link stops working at once for every Video under the Folder. People already watching
@@ -1562,6 +1575,19 @@ export class VideosOperations extends ResourceBase {
    */
   revokeWatchLink(watchLinkId: string, options?: RequestOptions): Promise<void> {
     return this.sendNone(OPS.watchLinksDestroy, [watchLinkId], undefined, options);
+  }
+
+  /**
+   * Change a watch link
+   *
+   * Turns `allows_download` on or off for a link that was already sent. The link's address stays
+   * the same and is not in the answer. After it is turned off, a download address that someone
+   * already got works for up to 24 hours. Turning it on needs a paid plan, and a link with a
+   * `viewer_watermark` answers 422. A revoked or expired link answers 409. A Folder share link, a
+   * Public Link and an HLS link answer 403.
+   */
+  updateWatchLink(watchLinkId: string, params: M.AllowsDownloadParams, options?: RequestOptions): Promise<M.WatchLink> {
+    return this.sendOne(OPS.watchLinksUpdate, [watchLinkId], params, options);
   }
 }
 

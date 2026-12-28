@@ -195,6 +195,7 @@ const video = await lakeview.videos.get(videoId);
 await lakeview.videos.update(videoId, { title: 'Launch', tags: video.tags }); // title and tags are required: update replaces them
 await lakeview.videos.moveToFolder(videoId, { folderId: null });
 const link = await lakeview.videos.createWatchLink(videoId, { expiry: '7d', label: 'Client' }); // link.url is shown only here
+await lakeview.videos.updateWatchLink(link.id, { allowsDownload: true }); // the link's address stays the same
 const playback = await lakeview.videos.playback(videoId, { viewerRef: 'user-42' });
 const folder = await lakeview.folders.create({ name: 'Drafts' });
 const found = await lakeview.search.query({ q: 'pricing', language: 'en' }); // found.moments
@@ -204,8 +205,9 @@ const stream = await lakeview.liveStreams.reserve({ title: 'Town hall' }); // st
 console.log(video.title, link.url, playback, folder.id, found.moments.length, rows.length, manifest.objects.length, stream.id);
 ```
 
-- `videos`: `list`, `get`, `create`, `update`, `delete`, `archive`, `moveToFolder`, `renditions`, `playback`, `reprocess`, `retryFailed`, `replaceSource`, `transcript`, `correctTranscript`, `exportTranscript`, `retranscribe`, `transcribeAnyway`, `requestCaptionTranslations`, `replaceChapters`, `tags`, `renameTag`, `deleteTag`, `watchLinks`, `createWatchLink`, `revokeWatchLink`, `publicLink`, `turnOnPublicLink`, `turnOffPublicLink`, and the `DryRun` calls above.
-- `folders`: `list` (`{ parentId }`: `null` for the top level, an id for the Folders inside one), `get`, `create`, `update`, `move`, `delete`, `shareLinks`, `createShareLink`, `revokeShareLink`.
+- `videos`: `list`, `get`, `create`, `update`, `delete`, `archive`, `moveToFolder`, `renditions`, `playback`, `reprocess`, `retryFailed`, `replaceSource`, `transcript`, `correctTranscript`, `exportTranscript`, `retranscribe`, `transcribeAnyway`, `requestCaptionTranslations`, `replaceChapters`, `tags`, `renameTag`, `deleteTag`, `watchLinks`, `createWatchLink`, `updateWatchLink`, `revokeWatchLink`, `publicLink`, `turnOnPublicLink`, `turnOffPublicLink`, and the `DryRun` calls above.
+- `folders`: `list` (`{ parentId }`: `null` for the top level, an id for the Folders inside one), `get`, `create`, `update`, `move`, `delete`, `shareLinks`, `createShareLink`, `updateShareLink`, `revokeShareLink`.
+- Allow download: a Watch Link and a Folder Share Link are for watching only unless `allowsDownload` is `true`, in `createWatchLink` and `createShareLink` or later with `updateWatchLink` and `updateShareLink`. Then anyone who has the link can save the source file, with no login. It needs a paid plan, and a Watch Link with a `viewerWatermark` cannot have it (`validation_failed`). Turning it off works on every plan, but a download address that someone already got works for up to 24 hours. A revoked or expired link cannot be changed (`conflict`). Some recordings are for watching only through every link.
 - `liveStreams`: `reserve`, `meeting`, `get`, `list`, `goLive`, `end`, `playback`, `hostPreviewGrant`, `updateScheduledStart`, `updateCustomFields`, `linkRecording`, `markNoRecording`, `restreamDestinations`, `addRestreamDestination`, `changeRestreamDestination`, `removeRestreamDestination`.
 - `liveEvents` (webinars): `list`, `get`, `create` (an `encoder` event's `ingest.streamKey` is shown only here; `ingest` is `null` on every other answer), `update`, `reschedule`, `cancel`, `registrations`, `createRegistration` (`notify: false` sends no email), `getRegistration`, `deleteRegistration`, `sendRegistrationLink` (emails the join link again), `createGuestLink`, `revokeGuestLink`. Files for the viewers (PDF, `FormData` with a `file`): `files`, `addFile`, `shareFile` (once the event is live), `replaceFile`, `deleteFile`.
 - `viewers.delete(viewerRef)` removes one person from the record of who watched. It cannot be undone.
