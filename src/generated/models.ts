@@ -302,7 +302,7 @@ export interface CostEstimate {
   wouldCrossBudget: boolean;
   /** Whether the work may go ahead: `allowed`, `allowed_with_overage` (it goes ahead and is billed as overage), or `denied`. */
   verdict: "allowed" | "allowed_with_overage" | "denied";
-  /** Why the work was denied: `storage_quota_exceeded`, `feature_not_on_plan`, `provider_budget_exhausted`, `allowance_exceeded` or `overage_budget_exceeded`. Null unless `verdict` is `denied`. */
+  /** Why the work was denied: `storage_quota_exceeded`, `feature_not_on_plan`, `provider_budget_exhausted`, `allowance_exceeded`, `overage_limit_reached` or `overage_budget_exceeded`. Null unless `verdict` is `denied`. */
   reason: string | null;
   /** The quantities in `meters` priced at overage rates, in whole cents, or null when none of the meters has a price yet. It prices the whole quantity, not only the part past the Plan, and is an estimate; the invoice sets the final amount. */
   estimatedCost: number | null;
@@ -913,6 +913,12 @@ export interface ExportManifest {
     /** A presigned URL to download the file from. It stops working after `export.expires_in_seconds`. */
     url: string;
   }[];
+  /** Videos for which Engine refused requested files on this read. Empty when no files were skipped. */
+  skipped: {
+    videoId: string;
+    title: string;
+    reason: "video_archived" | "no_edition" | "video_deleted";
+  }[];
 }
 
 export interface ExportOperation {
@@ -1005,6 +1011,12 @@ export interface ExportOperation {
       key: string;
       /** A presigned URL to download the file from. It stops working after `export.expires_in_seconds`. */
       url: string;
+    }[];
+    /** Videos for which Engine refused requested files on this read. Empty when no files were skipped. */
+    skipped: {
+      videoId: string;
+      title: string;
+      reason: "video_archived" | "no_edition" | "video_deleted";
     }[];
   } | null;
 }
@@ -1321,7 +1333,7 @@ export interface ImportOperation {
    * private or internal address), `unreadable` (the source refused the file or has
    * none there, such as a 403 or a 404), `too_large`, `empty`, `interrupted`,
    * `too_slow` (the download took almost an hour), `server_full` (Lakeview had no
-   * room to receive the file; try again later), `storage_full`, `reconnect_required`,
+   * room to receive the file; try again later), `storage_full`, `overage_limit_reached`, `reconnect_required`,
    * `vimeo_file_unavailable` and `unexpected`.
    */
   failures: {
@@ -2048,7 +2060,7 @@ export interface OperationCost {
   wouldCrossBudget: boolean;
   /** Whether the work may go ahead: `allowed`, `allowed_with_overage` (it goes ahead and is billed as overage), or `denied`. */
   verdict: "allowed" | "allowed_with_overage" | "denied";
-  /** Why the work was denied: `storage_quota_exceeded`, `feature_not_on_plan`, `provider_budget_exhausted`, `allowance_exceeded` or `overage_budget_exceeded`. Null unless `verdict` is `denied`. */
+  /** Why the work was denied: `storage_quota_exceeded`, `feature_not_on_plan`, `provider_budget_exhausted`, `allowance_exceeded`, `overage_limit_reached` or `overage_budget_exceeded`. Null unless `verdict` is `denied`. */
   reason: string | null;
   /** The quantities in `meters` priced at overage rates, in whole cents, or null when none of the meters has a price yet. It prices the whole quantity, not only the part past the Plan, and is an estimate; the invoice sets the final amount. */
   estimatedCost: number | null;
