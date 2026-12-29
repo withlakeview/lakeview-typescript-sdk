@@ -93,7 +93,7 @@ export interface ApiError {
     /** The HTTP status as a string. */
     status: string;
     /** The stable machine-readable error code. */
-    code: "validation_failed" | "unauthenticated" | "forbidden" | "missing_ability" | "team_blocked" | "resource_not_found" | "method_not_allowed" | "conflict" | "request_rejected" | "rate_limited" | "storage_quota_exceeded" | "feature_not_on_plan" | "provider_budget_exhausted" | "allowance_exceeded" | "overage_budget_exceeded" | "idempotency_key_reused" | "idempotency_conflict_in_flight" | "live_capacity_unavailable" | "live_allowance_exhausted" | "live_concurrency_limit_reached" | "live_bridge_dispatch_failed" | "live_stream_state_conflict" | "live_event_not_live" | "event_file_wrong_type" | "event_file_too_large" | "event_file_limit_reached" | "event_file_infected" | "event_file_check_unavailable" | "upload_size_unverified" | "service_unavailable" | "server_error";
+    code: "validation_failed" | "unauthenticated" | "forbidden" | "missing_ability" | "team_blocked" | "resource_not_found" | "method_not_allowed" | "conflict" | "request_rejected" | "rate_limited" | "storage_quota_exceeded" | "feature_not_on_plan" | "provider_budget_exhausted" | "allowance_exceeded" | "overage_budget_exceeded" | "overage_limit_reached" | "idempotency_key_reused" | "idempotency_conflict_in_flight" | "live_capacity_unavailable" | "live_allowance_exhausted" | "live_concurrency_limit_reached" | "live_bridge_dispatch_failed" | "live_stream_state_conflict" | "live_event_not_live" | "event_file_wrong_type" | "event_file_too_large" | "event_file_limit_reached" | "event_file_infected" | "event_file_check_unavailable" | "upload_size_unverified" | "service_unavailable" | "server_error";
     title: string;
     /** What went wrong in this request, in plain words. */
     detail?: string;
@@ -568,6 +568,10 @@ export interface CreateScreeningParams {
  * file. They let a file that is clearly over your plan's limits be refused before you upload
  * it. They never approve a file: Lakeview checks the real values after the upload.
  *
+ * When your Team cannot go past its processing allowance, an upload also holds back processing
+ * until the Video is processed: `declared_duration_seconds` plus a margin, or your plan's longest
+ * Video when you send none. A file longer than what its upload held back fails processing.
+ *
  * `content_hash` is the lowercase hex SHA-256 of the file, computed before the upload starts.
  * It is optional. When you send it, the Video keeps it, so an upload and an import of the same
  * file have the same hash.
@@ -586,9 +590,11 @@ export interface CreateUploadSessionParams {
    */
   declaredFrameRate?: number | null;
   /**
-   * The length your client read from the file, in whole seconds. Optional. It is used only
-   * to refuse a file that is clearly over your Plan's limits before you upload it, and never
-   * approves a file. Zero counts as not sent.
+   * The length your client read from the file, in whole seconds. Optional. It refuses a
+   * file that is clearly over your Plan's limits before you upload it, and never approves a
+   * file. When your Team cannot go past its processing allowance, the upload holds back this
+   * length plus a tenth (at least 30 seconds) of processing, and a longer file fails
+   * processing. Zero counts as not sent.
    */
   declaredDurationSeconds?: number | null;
   /** The SHA-256 of the file, as 64 lowercase hex characters. Optional. The Video keeps it. */
