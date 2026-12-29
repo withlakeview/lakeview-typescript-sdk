@@ -1262,6 +1262,10 @@ export class VideosOperations extends ResourceBase {
    * uploaded stay. You get a 422 while processing or a transcription is still running. It
    * records transcription cost like a first run. Returns the Video.
    *
+   * You can queue three runs per Video in 24 hours. Further calls, including dry runs,
+   * return 429 `rate_limited`. Retry-After gives the seconds left to wait.
+   * Test account keys get 403 `forbidden`. Claim the account to transcribe a Video again.
+   *
    * Send `language`, a language tag such as `sq`, when the first run heard the wrong language:
    * the provider then transcribes in that language. Leave it out to let it detect the language
    * again.
