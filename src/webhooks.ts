@@ -9,7 +9,8 @@ export interface WebhookCheckOptions {
   toleranceSeconds?: number;
   /**
    * Require the `Lakeview-Signature` header. Defaults to true.
-   * Set this to false to accept a valid `Signature` alone while you update your receiver.
+   * Set this to false to accept a valid `Signature` alone until you fix a proxy
+   * that drops `Lakeview-Signature` or test fixtures that omit the header.
    * This opt-out will be removed in a later release.
    */
   requireTimestamp?: boolean;
@@ -69,7 +70,8 @@ export async function verifyWebhook(
 ): Promise<boolean> {
   const timestamped = signatures.timestampedSignature;
   if (timestamped === null || timestamped === undefined) {
-    return options.requireTimestamp === false && verifyWebhookSignature(body, signatures.signature, secrets);
+    if (options.requireTimestamp !== false) return false;
+    return verifyWebhookSignature(body, signatures.signature, secrets);
   }
 
   const times: string[] = [];

@@ -4,7 +4,7 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## Unreleased
 
-- Breaking: `verifyWebhook()` and `verifiedWebhookBody()` now refuse deliveries without `Lakeview-Signature` by default. If you rely on `Signature` alone, pass `{ requireTimestamp: false }` while you update your receiver. This opt-out will be removed in a later release.
+- Breaking: `verifyWebhook()` and `verifiedWebhookBody()` now refuse deliveries without `Lakeview-Signature` by default. If a proxy drops `Lakeview-Signature` or your test fixtures include only `Signature`, pass `{ requireTimestamp: false }` until you fix the proxy or fixtures. This option will be removed in a later release.
 
 ## [0.5.0] - 2026-12-28
 

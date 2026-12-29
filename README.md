@@ -221,7 +221,7 @@ Lakeview signs each delivery twice, with the same secret:
 
 Lakeview sends `Lakeview-Signature` with every delivery. When present, that header alone decides whether the delivery passes. The SDK refuses a delivery without it by default because a delivery without a signed time could be a captured one sent again.
 
-If your receiver still relies on `Signature` alone, pass `{ requireTimestamp: false }` as the third argument to `verifiedWebhookBody()` or the fourth to `verifyWebhook()`. This opt-out exists only to give you time to update your receiver and will be removed in a later release.
+If a proxy drops `Lakeview-Signature` or your test fixtures include only `Signature`, pass `{ requireTimestamp: false }` as the third argument to `verifiedWebhookBody()` or the fourth to `verifyWebhook()` until you fix the proxy or fixtures. This option will be removed in a later release.
 
 Lakeview plans to stop sending the body-only `Signature` header. It will give notice first; no date is set.
 
