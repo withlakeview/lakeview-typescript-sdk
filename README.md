@@ -219,7 +219,11 @@ Lakeview signs each delivery twice, with the same secret:
 - `Lakeview-Signature` carries the time of sending and a signature over that time and the body. The SDK refuses it when the time is more than 5 minutes from your server's clock, earlier or later. So a delivery that someone captured stops passing 5 minutes after Lakeview sent it. Keep your server's clock right. `{ toleranceSeconds: 120 }` as the third argument sets another limit.
 - `Signature` is a signature over the body alone. It carries no time, so it passes for ever.
 
-A delivery that has `Lakeview-Signature` is judged by it alone. A delivery without it still passes on `Signature`, and that gives no protection against a replay: someone who captured a delivery can send it again with the new header left out. Pass `{ requireTimestamp: true }` to refuse such a delivery. Lakeview plans to stop sending the body-only `Signature` header. It will give notice first; no date is set.
+Lakeview sends `Lakeview-Signature` with every delivery. When present, that header alone decides whether the delivery passes. The SDK refuses a delivery without it by default because a delivery without a signed time could be a captured one sent again.
+
+If your receiver still relies on `Signature` alone, pass `{ requireTimestamp: false }` as the third argument to `verifiedWebhookBody()` or the fourth to `verifyWebhook()`. This opt-out exists only to give you time to update your receiver and will be removed in a later release.
+
+Lakeview plans to stop sending the body-only `Signature` header. It will give notice first; no date is set.
 
 Inside the 5 minutes a captured delivery still passes, and Lakeview itself can deliver an event twice. So keep the `meta.event_id` of each event you handle, and ignore one you have seen.
 

@@ -15,10 +15,10 @@ test('a signature in upper case, or one that is longer or shorter, does not pass
   assert.equal(await verifyWebhookSignature(body, signature + signature, 's3cret'), false);
 });
 
-test('a Request gives its raw body back only when its Signature header is valid', async () => {
+test('with requireTimestamp false, a Request without Lakeview-Signature still needs a valid Signature', async () => {
   const request = (signature: string) => new Request('https://app.example.test/webhooks', { method: 'POST', body, headers: { Signature: signature } });
-  assert.equal(await verifiedWebhookBody(request(sign('s3cret')), 's3cret'), body);
-  assert.equal(await verifiedWebhookBody(request(sign('wrong')), 's3cret'), null);
+  assert.equal(await verifiedWebhookBody(request(sign('s3cret')), 's3cret', { requireTimestamp: false }), body);
+  assert.equal(await verifiedWebhookBody(request(sign('wrong')), 's3cret', { requireTimestamp: false }), null);
 });
 
 test('a Request with a Lakeview-Signature header passes only while its time is within the tolerance', async () => {
@@ -36,8 +36,8 @@ test('a Request with a Lakeview-Signature header passes only while its time is w
   assert.equal(await verifiedWebhookBody(request(header(Math.floor(Date.now() / 1000))), 's3cret'), body);
 });
 
-test('a Request without Lakeview-Signature is refused once the timestamp is required', async () => {
+test('a Request without Lakeview-Signature is refused by default and when requireTimestamp is true', async () => {
   const request = () => new Request('https://app.example.test/webhooks', { method: 'POST', body, headers: { Signature: sign('s3cret') } });
-  assert.equal(await verifiedWebhookBody(request(), 's3cret'), body);
+  assert.equal(await verifiedWebhookBody(request(), 's3cret'), null);
   assert.equal(await verifiedWebhookBody(request(), 's3cret', { requireTimestamp: true }), null);
 });

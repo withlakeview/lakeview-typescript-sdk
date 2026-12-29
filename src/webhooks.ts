@@ -8,9 +8,9 @@ export interface WebhookCheckOptions {
   /** How many seconds the time in `Lakeview-Signature` may differ from the clock, earlier or later. Defaults to 300. */
   toleranceSeconds?: number;
   /**
-   * Refuse a delivery that has no `Lakeview-Signature` header. Defaults to false, so such a
-   * delivery passes on its `Signature` header alone. Turn it on to stop a replay: someone who
-   * sends a captured delivery again can leave the header out.
+   * Require the `Lakeview-Signature` header. Defaults to true.
+   * Set this to false to accept a valid `Signature` alone while you update your receiver.
+   * This opt-out will be removed in a later release.
    */
   requireTimestamp?: boolean;
   /** The clock, in seconds since 1970. Defaults to the system clock; set it in a test. */
@@ -55,8 +55,8 @@ export async function verifyWebhookSignature(
  * the body under one of your secrets, and the time at most `toleranceSeconds`
  * (300) from the clock. A good `Signature` never makes up for a bad one.
  *
- * A delivery without it passes on `Signature` alone, as in
- * `verifyWebhookSignature()`, unless `requireTimestamp` is on.
+ * A delivery without `Lakeview-Signature` is refused unless `requireTimestamp`
+ * is false, in which case `verifyWebhookSignature()` checks `Signature` alone.
  *
  * A captured delivery still passes inside the tolerance, so make your handler
  * ignore an event id it has seen.
@@ -69,7 +69,7 @@ export async function verifyWebhook(
 ): Promise<boolean> {
   const timestamped = signatures.timestampedSignature;
   if (timestamped === null || timestamped === undefined) {
-    return options.requireTimestamp ? false : verifyWebhookSignature(body, signatures.signature, secrets);
+    return options.requireTimestamp === false && verifyWebhookSignature(body, signatures.signature, secrets);
   }
 
   const times: string[] = [];
@@ -127,8 +127,9 @@ function sameText(expected: string, given: string): boolean {
 
 /**
  * Reads a webhook request and returns its raw body when `verifyWebhook()`
- * passes it, or null when it does not. For any server that hands you a
- * standard `Request`: answer 403 on null, and parse the body as JSON otherwise.
+ * passes it, or null when it does not. A request without `Lakeview-Signature`
+ * is refused unless `requireTimestamp` is false.
+ * Answer 403 on null and parse the body as JSON otherwise.
  */
 export async function verifiedWebhookBody(request: Request, secrets: string | readonly string[], options: WebhookCheckOptions = {}): Promise<string | null> {
   const bytes = new Uint8Array(await request.arrayBuffer());

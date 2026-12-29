@@ -2,6 +2,10 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Breaking: `verifyWebhook()` and `verifiedWebhookBody()` now refuse deliveries without `Lakeview-Signature` by default. If you rely on `Signature` alone, pass `{ requireTimestamp: false }` while you update your receiver. This opt-out will be removed in a later release.
+
 ## [0.5.0] - 2026-12-28
 
 A registrant's link again, deleting a viewer, an Operation's subject, and more time for a call that finishes an upload. Nothing needs a change in your code.
