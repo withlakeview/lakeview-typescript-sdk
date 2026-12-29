@@ -4,6 +4,7 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## Unreleased
 
+- An Export Manifest has `skipped`: each video whose requested files were refused on this read, with its `videoId`, `title` and `reason` (`video_archived`, `no_edition` or `video_deleted`).
 - An error answer can have the kind `overage_limit_reached` (402, category `quota`): the action would pass the most Overage the plan allows in a billing period. Lakeview support can raise that limit, or it resets with the next period.
 
 ## [0.6.0] - 2026-12-29
