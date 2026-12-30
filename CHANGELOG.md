@@ -2,7 +2,9 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## [0.7.0] - 2026-12-30
+
+The videos an Export skipped, and the error kind for the Overage limit. Nothing needs a change in your code.
 
 - An Export Manifest has `skipped`: each video whose requested files were refused on this read, with its `videoId`, `title` and `reason` (`video_archived`, `no_edition` or `video_deleted`), each with a doc comment.
 - An error answer can have the kind `overage_limit_reached` (402, category `quota`): the action would pass the most Overage the plan allows in a billing period. Lakeview support can raise that limit, or it resets with the next period.
