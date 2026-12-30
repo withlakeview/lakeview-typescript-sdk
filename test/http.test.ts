@@ -125,7 +125,7 @@ test('writes and export reads get 30 seconds per try and ordinary reads get 8', 
   const missing = () => json({ errors: [{ code: 'not_found' }] }, 404);
   const { lakeview } = fakeClient([missing(), missing(), missing(), missing()]);
   await assert.rejects(lakeview.videos.archive('vid-1'), { status: 404 });
-  await assert.rejects(lakeview.exports.manifestForVideo('vid-1'), { status: 404 });
+  await assert.rejects(lakeview.exports.manifestForVideo('vid-1', { tiers: ['renditions', 'assets'] }), { status: 404 });
   await assert.rejects(lakeview.exports.get('export-1'), { status: 404 });
   await assert.rejects(lakeview.videos.get('vid-1'), { status: 404 });
   assert.deepEqual(limits.mock.calls.map((call) => call.arguments[0]), [30_000, 30_000, 30_000, 8_000]);
