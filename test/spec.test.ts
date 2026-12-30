@@ -46,6 +46,10 @@ test('the generator stops when two things it prints would get one name', () => {
       refusal((doctored) => doctored.schemas.push({ name: 'VideosListData', kind: 'object', fields: [] })),
       /the parameters of v1\.videos\.index would be the second thing named VideosListParams/,
     );
+    assert.match(
+      refusal((doctored) => doctored.operations.push({ ...operation(doctored, 'v1.videos.show'), operation_id: 'v1.videos-show', method: 'showAgain' })),
+      /the operation v1\.videos-show would be the second thing named videosShow/,
+    );
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

@@ -203,7 +203,8 @@ const found = await lakeview.search.query({ q: 'pricing', language: 'en' }); // 
 const rows = lakeview.stats.dailyRows({ changedSince: '2026-11-20T02:00:00Z' }); // a List: read it with for await
 const manifest = await lakeview.exports.manifestForVideo(videoId); // manifest.objects: { key, url, kind }
 const stream = await lakeview.liveStreams.reserve({ title: 'Town hall' }); // stream.ingest.streamKey is shown only here
-console.log(video.title, link.url, playback, folder.id, found.moments.length, rows, manifest.objects.length, stream.id);
+console.log(video.title, link.url, playback, folder.id, found.moments.length, manifest.objects.length, stream.id);
+for await (const row of rows) console.log(row.id);
 ```
 
 - `videos`: `list`, `get`, `create`, `update`, `delete`, `archive`, `moveToFolder`, `renditions`, `playback`, `reprocess`, `retryFailed`, `replaceSource`, `transcript`, `correctTranscript`, `exportTranscript`, `retranscribe`, `transcribeAnyway`, `requestCaptionTranslations`, `replaceChapters`, `tags`, `renameTag`, `deleteTag`, `watchLinks`, `createWatchLink`, `updateWatchLink`, `revokeWatchLink`, `publicLink`, `turnOnPublicLink`, `turnOffPublicLink`, and the `DryRun` calls above.
