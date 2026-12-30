@@ -16,7 +16,7 @@ export type { ApiErrorCode };
 /**
  * What an error is. An error answer from the API has the server's error code
  * when the SDK knows it and `unknown` otherwise. The SDK's own are:
- * - `missing_field`: a successful answer left out, or sent as null, the field named in `field`, which the API always sends. The request may have done its work on the server.
+ * - `missing_field`: a successful answer lacks required `data`, a resource's `id` or a list's paging field. The request may have done its work on the server.
  * - `list_paging`: a list could not be read whole. When `retryable` is true it changed while it was read: ask for it again.
  * - `transport`: no answer arrived on any try of an API request.
  * - `storage`: a request to a presigned storage URL failed for good. `status` is null when no answer arrived.
@@ -139,8 +139,8 @@ export class LakeviewError extends Error implements ErrorFields {
     });
   }
 
-  /** A successful answer left out, or sent as null, a field the API always sends. */
+  /** The SDK needs this field to identify a resource or read the whole answer. */
   static missingField(field: string, status: number): LakeviewError {
-    return new LakeviewError('missing_field', `The response has no value for \`${field}\`, which the API always sends. The request may have succeeded on the server.`, { field, status });
+    return new LakeviewError('missing_field', `The response has no value for \`${field}\`. The request may have succeeded on the server.`, { field, status });
   }
 }

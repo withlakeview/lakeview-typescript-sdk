@@ -103,11 +103,14 @@ function notNull(type, indent) {
 // an object has, which of them the API always sends, which hold a credential,
 // and where maps with caller-chosen keys sit, so those keys are left as they are.
 
+const emptyValueFlags = { boolean: 8, integer: 16, number: 16, array: 32 };
+
 function fieldsOf(type) {
   const fields = {};
   for (const entry of type.fields) {
     const flags = (entry.required ? 1 : 0) | (entry.nullable ? 2 : 0) | (entry.secret ? 4 : 0);
-    fields[entry.name] = [flags, shapeOf(entry)];
+    const empty = entry.required && !entry.nullable ? emptyValueFlags[entry.kind] ?? 0 : 0;
+    fields[entry.name] = [flags | empty, shapeOf(entry)];
   }
   return fields;
 }

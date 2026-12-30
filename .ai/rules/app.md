@@ -27,7 +27,7 @@ A constant, option, method or export that no caller reads is deleted, not kept f
 
 ## Read what the server sent
 
-When the server sends a fact, the SDK reads that field instead of working it out again. A field the spec always sends is read as required and typed without `null`; only a field the spec declares nullable is nullable on the model.
+When the server sends a fact, the SDK reads that field instead of working it out again. A field the spec always sends is typed without `null`. If the server leaves it out, it reads as the type's empty value; the call does not fail.
 
 ## Runs everywhere
 

@@ -32,7 +32,7 @@ A call that answers with a Video or a Folder takes `include`, a list of the rela
 
 A field that holds a credential (`TestAccount.token`, `ingest.streamKey`, `signingSecret`, `joinUrl`, a playback address) prints as `[hidden]` when the answer goes through `console.log` on Node, Bun or Deno. Read the field itself to get the value.
 
-Field names are camelCase in requests and answers (`folderId`, `viewerWatermark`, `pollAfterSeconds`); the SDK converts to the API's snake_case. In an answer a field with no value is `null`; in a request leave a field out to keep it, pass `null` to clear it.
+Field names are camelCase in requests and answers (`folderId`, `viewerWatermark`, `pollAfterSeconds`); the SDK converts to the API's snake_case. If an answer leaves out an always-sent field or sends it as `null`, a nullable field reads as `null` and any other field reads as its type's empty value. In a request leave a field out to keep it, pass `null` to clear it.
 
 ## No token yet: test accounts
 
@@ -140,7 +140,7 @@ For an error answer from the API, `kind` is the API error code (`validation_fail
 The SDK's own kinds:
 
 - `transport`: no answer arrived on any try.
-- `missing_field`: an answer left out a field the API always sends, named in `field`. The write may have succeeded, so read the resource again before repeating it.
+- `missing_field`: an answer lacks required `data`, a resource lacks `id` or a list page lacks a paging field. Check `field` for its name. The write may have succeeded, so read the resource again before repeating it.
 - `list_paging`: a list could not be read whole. When `retryable` is true it changed while it was read: call it again.
 - `storage`: an upload part failed at storage.
 - `invalid_argument`: bad input refused before anything is sent, such as an empty file, an empty id or a bad idempotency key.
