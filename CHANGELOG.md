@@ -22,6 +22,7 @@ The SDK is cut back to the calls of the API, the upload in parts and the webhook
 - An error's `category` is the `meta.category` of the answer, which the API sends with every error. For an error answer without it, `category` is now `null`; the SDK no longer fills in a category of its own for the code.
 - The error codes in `ApiErrorCode` are written from the API spec when the SDK is built, so a code the API adds becomes a kind of its own with the next release.
 - A Video has `searchListing`, the switch that lets search engines list it, and `searchMarkup`, the schema.org `VideoObject` and the key moments a page that embeds the Video prints, or `null` while the Video is not listed. `videos.update()` takes `searchListing`; only the owner or an admin may send it. `searchMarkup.videoObject` keeps the API's schema.org keys, so `JSON.stringify()` of it is the JSON-LD to print.
+- Writes and calls to `exports.manifestForVideo()` and `exports.get()` have 30 seconds per try by default. Other GETs still have 8 seconds and requests carrying a file still have 300 seconds.
 
 ## [0.7.0] - 2026-12-30
 
