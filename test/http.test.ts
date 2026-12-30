@@ -58,11 +58,20 @@ test('without a token no Authorization header is sent', async () => {
   assert.equal(sent[0]!.url.pathname, '/api/v1/test-accounts');
 });
 
-test('a wait the server asked for gets a random extra of under one second', async () => {
-  const { lakeview, slept } = fakeClient([apiError(429, 'rate_limited', { 'Retry-After': '2' }), json({ data: videoResource('vid-1') })]);
-  await lakeview.videos.get('vid-1');
+test('a 429 with Retry-After 45 waits 45 seconds plus under a second of jitter before retrying', async () => {
+  const { lakeview, slept } = fakeClient([apiError(429, 'rate_limited', { 'Retry-After': '45' }), json({ data: videoResource('vid-1') })]);
+  assert.equal((await lakeview.videos.get('vid-1')).id, 'vid-1');
   assert.equal(slept[0], 250);
-  assert.ok(slept[1]! >= 2000 && slept[1]! < 3000, `slept ${slept[1]}`);
+  assert.ok(slept[1]! >= 45_000 && slept[1]! < 46_000, `slept ${slept[1]}`);
+  assert.equal(slept.length, 2);
+});
+
+test('a retry_after_seconds of 1000 is capped at 300 seconds before jitter', async () => {
+  const failure = json({ errors: [{ code: 'rate_limited', meta: { retryable: true, retry_after_seconds: 1000 } }] }, 429);
+  const { lakeview, slept } = fakeClient([failure, json({ data: videoResource('vid-1') })]);
+  assert.equal((await lakeview.videos.get('vid-1')).id, 'vid-1');
+  assert.equal(slept[0], 250);
+  assert.ok(slept[1]! >= 300_000 && slept[1]! < 301_000, `slept ${slept[1]}`);
   assert.equal(slept.length, 2);
 });
 
