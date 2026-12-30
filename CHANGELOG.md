@@ -4,8 +4,9 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## [0.8.0] - 2026-12-30
 
-This version needs a Lakeview that sends a Video's `search_listing` and `search_markup`, which was not yet live when 0.8.0 came out. Against an older Lakeview, every call that returns a Video fails with `missing_field` for `search_listing`, and a write may still have taken effect. Stay on 0.6.0 until Lakeview sends both fields if you use any of these calls (0.7.0 needs `skipped` for exports, see below):
+0.8.0 needs a Lakeview that sends a Video's `search_listing` and `search_markup`, and `skipped` in an Export Manifest (see 0.7.0). Against a Lakeview without them, calls that return a Video or an Export Manifest fail with `missing_field`, and a write may still have taken effect. If you use any of the calls below, stay on 0.6.0 until Lakeview sends all three fields.
 
+- `exports.manifestForVideo()` or `exports.get()` for a finished Export.
 - `videos.get()`, `videos.list()` with a nonempty page, `videos.create()`, `videos.update()`, `videos.archive()`, `videos.moveToFolder()`, `videos.retranscribe()` or `videos.transcribeAnyway()`.
 - `uploads.start()`, `uploads.resume()` or `uploads.finalize()`.
 - `folders.get()` when you include Videos, or `operations.get()`, `operations.cancel()`, `videos.replaceSource()`, `videos.reprocess()` or `videos.retryFailed()` when you include a Video as the Operation's subject.
