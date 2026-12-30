@@ -92,9 +92,12 @@ In a browser or a Worker, pass a `File` in place of `openFile()`.
 
 ### Continue an upload that failed
 
-If `uploads.start()` throws a `LakeviewError` after creating the Upload Session, call `lakeview.uploads.resume(error.uploadSessionId, file)` when the id is present. It sends only the parts Lakeview still needs.
+If `uploads.start()` throws a `LakeviewError` after creating the Upload Session, the id is in `error.uploadSessionId`. If finalizing the upload timed out or the SDK could not read the answer, the Video may already exist. Check the session with `await lakeview.uploads.get(id)` first.
 
-You can also create the Upload Session yourself and keep its id before sending the file. If the upload fails, call `resume()` again with the same id.
+- If `session.status` is `completed`, use `session.videoId`. Lakeview rejects `resume()` on a completed session with HTTP 409 (`conflict`).
+- If `session.status` is `uploading`, call `lakeview.uploads.resume(id, file)`. It sends only the parts Lakeview still needs.
+
+You can also create the Upload Session yourself and keep its id before sending the file.
 
 ```ts
 import { openFile } from '@withlakeview/sdk/node';

@@ -96,9 +96,8 @@ export class Uploads extends UploadsOperations {
    * Uploads a file in parts and finishes the upload, which creates the Video.
    * `contentType` is sent as it is: Lakeview says which types it takes.
    *
-   * If a `LakeviewError` occurs after the Upload Session is created, pass
-   * `error.uploadSessionId` and the file to `resume()`. You can also make the
-   * session with `createSession()` and keep its id before sending the file.
+   * If a `LakeviewError` occurs after the Upload Session is created, check
+   * `uploads.get(error.uploadSessionId)` before resuming. The Video may already exist.
    */
   async start(file: UploadSource, contentType: VideoMimeType, options: UploadOptions = {}): Promise<UploadResult> {
     const fileSize = sizeOf(file);
