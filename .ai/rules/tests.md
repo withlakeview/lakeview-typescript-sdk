@@ -19,7 +19,7 @@ Before adding a test, grep for one that already covers the behaviour.
 
 ## Shared setup lives in test/support
 
-A helper two test files use lives in `test/support/`, not copied into each file. A fixture for a wire resource holds every field the spec says is always sent, so the SDK's own read proves it.
+A helper two test files use lives in `test/support/`, not copied into each file. A fixture for a wire resource holds every field the spec says is always sent.
 
 ## A test must be able to fail
 

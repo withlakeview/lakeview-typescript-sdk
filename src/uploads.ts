@@ -67,18 +67,15 @@ async function uploadParts(http: Http, file: UploadSource, session: UploadSessio
   if (fileSize !== session.fileSize) {
     throw new LakeviewError('invalid_argument', `"${file.name}" is ${fileSize} bytes, but its Upload Session was started for ${session.fileSize}.`);
   }
-  // Both are null on a session read back later; only a created or resumed one says where its parts go.
-  if (!session.presignedUrls) throw LakeviewError.missingField('presigned_urls', 200);
-  if (!session.completedParts) throw LakeviewError.missingField('completed_parts', 200);
   const { partSize, totalParts } = session;
   const offsetOf = (partNumber: number): number => (partNumber - 1) * partSize;
   const lengthOf = (partNumber: number): number => Math.min(partSize, fileSize - offsetOf(partNumber));
 
   // On a resume, the parts the server already has count toward progress and are not sent again.
-  const done: Part[] = [...session.completedParts];
+  const done: Part[] = [...(session.completedParts ?? [])];
   let bytesUploaded = done.reduce((sum, part) => sum + lengthOf(part.partNumber), 0);
 
-  for (const { partNumber, url } of session.presignedUrls) {
+  for (const { partNumber, url } of session.presignedUrls ?? []) {
     const offset = offsetOf(partNumber);
     const length = lengthOf(partNumber);
     const etag = await http.putPart(url, async () => (await file.slice(offset, offset + length)) as BodyInit, options.signal);

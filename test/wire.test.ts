@@ -46,14 +46,29 @@ test('a relationship is filled from included, in the order the resource names it
   assert.equal(video.folder, null);
 });
 
-test('a nullable field the API left out reads as null, and an always-sent one throws', async () => {
-  const withoutDescription = videoResource('vid-1');
-  delete (withoutDescription.attributes as Record<string, unknown>).description;
-  const withoutTitle = videoResource('vid-1', { title: null });
-  const { lakeview } = fakeClient([json({ data: withoutDescription }), json({ data: withoutTitle }), json({})]);
-  assert.equal((await lakeview.videos.get('vid-1')).description, null);
-  await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'missing_field', field: 'title', status: 200 });
-  await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'missing_field', field: 'data' });
+test('a Video reads missing or null attributes as empty and a nullable description as null', async () => {
+  const data = videoResource('vid-1', { search_listing: undefined, status: undefined, title: null, description: undefined, custom_fields: null });
+  const { lakeview } = fakeClient([json({ data })]);
+  const video = await lakeview.videos.get('vid-1');
+  assert.equal(video.searchListing, false);
+  assert.equal(video.status, '');
+  assert.equal(video.title, '');
+  assert.equal(video.description, null);
+  assert.deepEqual(video.customFields, {});
+});
+
+test('an Export Manifest without attributes has no skipped Videos and empty export details', async () => {
+  const { lakeview } = fakeClient([json({ data: { id: 'vid-1', type: 'export-manifests' } })]);
+  const manifest = await lakeview.exports.manifestForVideo('vid-1');
+  assert.deepEqual(manifest.skipped, []);
+  assert.deepEqual(manifest.export, { scope: '', tiers: [], expiresInSeconds: 0 });
+});
+
+test('a Video answer needs data and an id', async () => {
+  const { lakeview } = fakeClient([json({}), json({ data: { type: 'videos' } })]);
+  for (const field of ['data', 'id']) {
+    await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'missing_field', field, status: 200, retryable: false });
+  }
 });
 
 test("the resource's own meta is read beside its attributes: a Video's actions, a listed Folder's count", async () => {
@@ -73,7 +88,7 @@ test("the resource's own meta is read beside its attributes: a Video's actions, 
   ]);
 
   assert.deepEqual((await lakeview.videos.get('vid-1')).availableActions, ['show_video', 'archive_video']);
-  await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'missing_field', field: 'available_actions', status: 200 });
+  assert.deepEqual((await lakeview.videos.get('vid-1')).availableActions, []);
   const listed = await all(lakeview.folders.list());
   assert.equal(listed[0]!.videosCount, 12);
   // A Folder from a write carries no count.

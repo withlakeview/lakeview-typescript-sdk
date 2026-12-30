@@ -2,7 +2,7 @@ import { LakeviewError } from './errors.ts';
 
 /**
  * How one wire value becomes its model and back.
- * - `o`: an object with known keys. Each has flags (1: the API always sends it, 2: it may be null, 4: it holds a credential) and the shape of its value.
+ * - `o`: an object with known keys. Each has flags (1: the API always sends it, 2: it may be null, 4: it holds a credential, 8: boolean, 16: number, 32: list) and the shape of its value.
  *   `j` marks a JSON:API resource, whose keys sit under `attributes`; `t` has the keys of the `meta` the resource carries itself.
  * - `l`: a list. `m`: a map whose keys are data and stay as they are. `r`: another shape, by name.
  * A null shape is a value copied as it is.
@@ -33,6 +33,9 @@ export interface OperationSpec {
 const ALWAYS_SENT = 1;
 const NULLABLE = 2;
 const CREDENTIAL = 4;
+const BOOLEAN = 8;
+const NUMBER = 16;
+const LIST = 32;
 
 /** The method `console.log` and `util.inspect` call to print an object, on Node, Bun and Deno. */
 const PRINT = Symbol.for('nodejs.util.inspect.custom');
@@ -73,26 +76,33 @@ export class Wire {
     this.#included = included;
   }
 
-  /** Reads a wire value into its model. A field the API always sends that is absent or null throws a `missing_field` error. */
-  read(shape: Shape, value: unknown, status: number): unknown {
+  /**
+   * Reads a wire value into its model.
+   * An older Lakeview may omit a field or send null even after a write succeeds.
+   * An always-sent, non-nullable field then reads as its type's empty value.
+   * A closed set of words is a string here, so its empty value is `''`.
+   */
+  read(shape: Shape, value: unknown): unknown {
     if (shape === null || value === null || value === undefined) return value;
-    if ('r' in shape) return this.read(this.#shapes[shape.r] ?? null, value, status);
-    if ('l' in shape) return Array.isArray(value) ? value.map((item) => this.read(shape.l, item, status)) : value;
+    if ('r' in shape) return this.read(this.#shapes[shape.r] ?? null, value);
+    if ('l' in shape) return Array.isArray(value) ? value.map((item) => this.read(shape.l, item)) : value;
     if ('m' in shape) {
       if (!isObject(value) || shape.m === null) return value;
-      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, this.read(shape.m, item, status)]));
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, this.read(shape.m, item)]));
     }
     if (!isObject(value)) return value;
 
     const model: Record<string, unknown> = {};
     for (const [key, [flags, child]] of Object.entries(shape.o)) {
-      const sent = value[key];
-      if (sent === null || sent === undefined) {
-        if (flags & ALWAYS_SENT && !(flags & NULLABLE)) throw LakeviewError.missingField(key, status);
-        if (sent === null || flags & ALWAYS_SENT) model[camelCase(key)] = null;
-      } else {
-        model[camelCase(key)] = this.read(child, sent, status);
+      let sent = value[key];
+      if (sent === undefined && !(flags & ALWAYS_SENT)) continue;
+      if (sent == null && (flags & ALWAYS_SENT) && !(flags & NULLABLE)) {
+        if (flags & BOOLEAN) sent = false;
+        else if (flags & NUMBER) sent = 0;
+        else if (flags & LIST) sent = [];
+        else sent = child ? {} : '';
       }
+      model[camelCase(key)] = this.read(child, sent ?? null);
     }
     // A field newer than this SDK is passed on as it came.
     for (const [key, sent] of Object.entries(value)) {
@@ -114,11 +124,11 @@ export class Wire {
     if (!isObject(resource)) throw LakeviewError.missingField('data', status);
     if (typeof resource.id !== 'string' && typeof resource.id !== 'number') throw LakeviewError.missingField('id', status);
     const shape = this.#shapes[name] ?? null;
-    const attributes = this.read(shape, resource.attributes ?? {}, status);
+    const attributes = this.read(shape, resource.attributes ?? {});
     const model: Record<string, unknown> = { id: String(resource.id), ...(isObject(attributes) ? attributes : {}) };
     // The resource's own `meta` (a Video's `available_actions`) is read beside the attributes.
     if (shape && 't' in shape && shape.t) {
-      const meta = this.read({ o: shape.t }, isObject(resource.meta) ? resource.meta : {}, status);
+      const meta = this.read({ o: shape.t }, isObject(resource.meta) ? resource.meta : {});
       if (isObject(meta)) Object.assign(model, meta);
     }
     // The spread above made a new object, so the attributes' credentials are hidden again on this one.

@@ -264,7 +264,11 @@ A call that costs money has a twin whose name ends in `DryRun`, such as `videos.
 
 ### Optional and null fields
 
-In an answer, a field the API has no value for is `null`. In a request, leave a field out to keep it as it is, and pass `null` to clear it.
+If an older Lakeview leaves out a field the API always sends or sends it as `null`, the call succeeds. A nullable field reads as `null`. Other fields read as their type's empty value, such as `false` for a Video's `searchListing` or `[]` for an Export Manifest's `skipped`. A closed set of words such as a Video's `status` reads as `''`, a value outside its declared union. The same rule applies inside nested objects.
+
+Only an answer without required `data`, a resource without `id` or a list page without its paging fields gives `missing_field`. The SDK does not retry the call. A write may already have taken effect.
+
+In a request, leave a field out to keep it as it is, and pass `null` to clear it.
 
 ```ts
 await lakeview.screenings.update(screeningId, { title: 'Launch day', label: null });

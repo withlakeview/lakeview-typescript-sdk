@@ -57,15 +57,24 @@ test('a failed start gives the caller the Upload Session id to resume', async ()
   assert.equal(error.uploadSessionId, 'u-7');
 });
 
-test('start keeps the Upload Session id when the finalize answer lacks a Video field', async () => {
+test('start returns the Video when the finalize answer leaves out search_listing', async () => {
   const { lakeview } = fakeClient([
     json({ data: session('u-8', 'video', 3, ONE_PART) }, 201),
     new Response(null, { headers: { ETag: '"e1"' } }),
     json({ data: videoResource('vid-1', { search_listing: undefined }) }, 201),
   ]);
-  await assert.rejects(lakeview.uploads.start(new File(['abc'], 'clip.mp4'), 'video/mp4'), {
-    kind: 'missing_field', field: 'search_listing', uploadSessionId: 'u-8',
-  });
+  const { video } = await lakeview.uploads.start(new File(['abc'], 'clip.mp4'), 'video/mp4');
+  assert.equal(video.id, 'vid-1');
+  assert.equal(video.searchListing, false);
+});
+
+test('resume finishes when the answer has no presigned URLs', async () => {
+  const data = session('u-9', 'video', 3, []);
+  const attributes = { ...data.attributes, total_parts: 1, presigned_urls: null, completed_parts: [{ part_number: 1, etag: 'e1' }] };
+  const { lakeview } = fakeClient([json({ data: { ...data, attributes } }), json({ data: videoResource('vid-1') })]);
+  const { session: resumed, video } = await lakeview.uploads.resume('u-9', new File(['abc'], 'clip.mp4'));
+  assert.equal(resumed.presignedUrls, null);
+  assert.equal(video.id, 'vid-1');
 });
 
 test('start has no Upload Session id when createSession fails', async () => {

@@ -4,12 +4,7 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## [0.8.0] - 2026-12-30
 
-0.8.0 needs a Lakeview that sends a Video's `search_listing` and `search_markup`, and `skipped` in an Export Manifest (see 0.7.0). Against a Lakeview without them, calls that return a Video or an Export Manifest fail with `missing_field`, and a write may still have taken effect. If you use any of the calls below, stay on 0.6.0 until Lakeview sends all three fields.
-
-- `exports.manifestForVideo()` or `exports.get()` for a finished Export.
-- `videos.get()`, `videos.list()` with a nonempty page, `videos.create()`, `videos.update()`, `videos.archive()`, `videos.moveToFolder()`, `videos.retranscribe()` or `videos.transcribeAnyway()`.
-- `uploads.start()`, `uploads.resume()` or `uploads.finalize()`.
-- `folders.get()` when you include Videos, or `operations.get()`, `operations.cancel()`, `videos.replaceSource()`, `videos.reprocess()` or `videos.retryFailed()` when you include a Video as the Operation's subject.
+0.8.0 reads answers from older Lakeview servers. If an older Lakeview leaves out a non-nullable field or sends it as `null`, the field reads as its type's empty value. This applies to nested objects and a resource's own `meta` too. A Video's `searchListing` is `false` and an Export Manifest's `skipped` is `[]`. Before, the call failed with `missing_field` even though a write may have taken effect. Only an answer without required `data`, a resource without `id` or a list page without its paging fields still gives `missing_field`.
 
 The SDK is cut back to the calls of the API, the upload in parts and the webhook checks. Seven things your code may use are changed or gone; each line that starts with "Breaking" says what to write instead.
 
@@ -28,7 +23,7 @@ The SDK is cut back to the calls of the API, the upload in parts and the webhook
 
 ## [0.7.0] - 2026-12-30
 
-The videos an Export skipped, and the error kind for the Overage limit. Exports need a Lakeview that sends `skipped`, which was not yet live when 0.7.0 came out: against an older Lakeview, `exports.manifestForVideo()`, and `exports.get()` of a finished Export, fail with `missing_field` for `skipped`. Stay on 0.6.0 for exports until Lakeview sends it. Nothing else needs a change in your code.
+The videos an Export skipped, and the error kind for the Overage limit. Exports need a Lakeview that sends `skipped`, which was not yet live when 0.7.0 came out: against an older Lakeview, `exports.manifestForVideo()`, and `exports.get()` of a finished Export, fail with `missing_field` for `skipped`. Use 0.8.0, which reads a missing `skipped` as an empty list. Nothing else needs a change in your code.
 
 - An Export Manifest has `skipped`: each video whose requested files were refused on this read, with its `videoId`, `title` and `reason` (`video_archived`, `no_edition` or `video_deleted`), each with a doc comment.
 - An error answer can have the kind `overage_limit_reached` (402, category `quota`): the action would pass the most Overage the plan allows in a billing period. Lakeview support can raise that limit, or it resets with the next period.
