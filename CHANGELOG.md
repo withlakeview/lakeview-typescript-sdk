@@ -19,7 +19,7 @@ The SDK is cut back to the calls of the API, the upload in parts and the webhook
 
 ## [0.7.0] - 2026-12-30
 
-The videos an Export skipped, and the error kind for the Overage limit. Nothing needs a change in your code.
+The videos an Export skipped, and the error kind for the Overage limit. Exports need a Lakeview that sends `skipped`, which was not yet live when 0.7.0 came out: against an older Lakeview, `exports.manifestForVideo()`, and `exports.get()` of a finished Export, fail with `missing_field` for `skipped`. Stay on 0.6.0 for exports until Lakeview sends it. Nothing else needs a change in your code.
 
 - An Export Manifest has `skipped`: each video whose requested files were refused on this read, with its `videoId`, `title` and `reason` (`video_archived`, `no_edition` or `video_deleted`), each with a doc comment.
 - An error answer can have the kind `overage_limit_reached` (402, category `quota`): the action would pass the most Overage the plan allows in a billing period. Lakeview support can raise that limit, or it resets with the next period.
