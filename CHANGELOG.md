@@ -4,7 +4,7 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## [0.8.0] - 2026-12-30
 
-0.8.0 reads answers from older Lakeview servers. A field an older Lakeview does not send yet reads as empty. A Video's `searchListing` is `false` and an Export Manifest's `skipped` is `[]`. Before, the call failed with `missing_field` even though a write may have taken effect. Only an answer without required `data`, a resource without `id` or a list page without its paging fields still gives `missing_field`.
+0.8.0 reads answers from older Lakeview servers. If an older Lakeview leaves out a non-nullable field or sends it as `null`, the field reads as its type's empty value. This applies to nested objects and a resource's own `meta` too. A Video's `searchListing` is `false` and an Export Manifest's `skipped` is `[]`. Before, the call failed with `missing_field` even though a write may have taken effect. Only an answer without required `data`, a resource without `id` or a list page without its paging fields still gives `missing_field`.
 
 The SDK is cut back to the calls of the API, the upload in parts and the webhook checks. Seven things your code may use are changed or gone; each line that starts with "Breaking" says what to write instead.
 
@@ -15,7 +15,6 @@ The SDK is cut back to the calls of the API, the upload in parts and the webhook
 - Breaking: `List.toArray()` is gone. Loop over a list with `for await`, or call `Array.fromAsync(list)`.
 - Breaking: `verifiedWebhookBody()` is gone. Read the body yourself and call `verifyWebhook(body, { signature, timestampedSignature }, secret)` with the values of the `Signature` and `Lakeview-Signature` headers.
 - Breaking: `DEFAULT_BASE_URL` is no longer exported. A client without `baseUrl` still uses `https://withlakeview.com/api/v1`.
-- If a successful answer leaves out an always-sent, non-nullable field or sends it as `null`, the SDK reads the field as its type's empty value. This applies to nested objects and a resource's own `meta` too.
 - An error's `category` is the `meta.category` of the answer, which the API sends with every error. For an error answer without it, `category` is now `null`; the SDK no longer fills in a category of its own for the code.
 - The error codes in `ApiErrorCode` are written from the API spec when the SDK is built, so a code the API adds becomes a kind of its own with the next release.
 - A Video has `searchListing`, the switch that lets search engines list it, and `searchMarkup`, the schema.org `VideoObject` and the key moments a page that embeds the Video prints, or `null` while the Video is not listed. `videos.update()` takes `searchListing`; only the owner or an admin may send it. `searchMarkup.videoObject` keeps the API's schema.org keys, so `JSON.stringify()` of it is the JSON-LD to print.

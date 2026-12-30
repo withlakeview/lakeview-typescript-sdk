@@ -68,7 +68,7 @@ test('start returns the Video when the finalize answer leaves out search_listing
   assert.equal(video.searchListing, false);
 });
 
-test('resume finishes an upload with no URLs when storage already has every part', async () => {
+test('resume finishes when the answer has no presigned URLs', async () => {
   const data = session('u-9', 'video', 3, []);
   const attributes = { ...data.attributes, total_parts: 1, presigned_urls: null, completed_parts: [{ part_number: 1, etag: 'e1' }] };
   const { lakeview } = fakeClient([json({ data: { ...data, attributes } }), json({ data: videoResource('vid-1') })]);

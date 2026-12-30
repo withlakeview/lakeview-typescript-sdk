@@ -77,6 +77,7 @@ export class Wire {
   }
 
   /**
+   * Reads a wire value into its model.
    * An older Lakeview may omit a field or send null even after a write succeeds.
    * An always-sent, non-nullable field then reads as its type's empty value.
    * A closed set of words is a string here, so its empty value is `''`.
