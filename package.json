@@ -1,6 +1,6 @@
 {
   "name": "@withlakeview/sdk",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Typed client for the Lakeview video API: uploads, videos, live streams, exports and webhooks.",
   "license": "MIT",
   "author": "Sidrit Trandafili",
@@ -10,7 +10,15 @@
     "url": "git+https://github.com/withlakeview/lakeview-typescript-sdk.git"
   },
   "bugs": "https://github.com/withlakeview/lakeview-typescript-sdk/issues",
-  "keywords": ["lakeview", "video", "api", "sdk", "upload", "live-streaming", "webhooks"],
+  "keywords": [
+    "lakeview",
+    "video",
+    "api",
+    "sdk",
+    "upload",
+    "live-streaming",
+    "webhooks"
+  ],
   "type": "module",
   "sideEffects": false,
   "engines": {
@@ -28,7 +36,10 @@
     "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts",
-  "files": ["dist", "CHANGELOG.md"],
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
   "publishConfig": {
     "access": "public"
   },
