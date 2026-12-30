@@ -6,7 +6,10 @@ import {
   verifyWebhook,
   verifyWebhookSignature,
   type AddLiveEventRegistrationParams,
+  type AudioTrackMimeType,
   type UploadProgress,
+  type UploadResult,
+  type VideoMimeType,
   type UploadSource,
   type VideosListParams,
 } from '../../src/index.ts';
@@ -166,11 +169,9 @@ const camelKeys = (value: Record<string, unknown>): Record<string, unknown> =>
 async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events: unknown[]): Promise<unknown> {
   const { resource, method, args } = kase.call!;
   const name = `${resource}.${method}`;
-  const pauseAfter = args.pause_after as number | undefined;
-  const wantsProgress = kase.expect.progress !== undefined || pauseAfter !== undefined;
-  const onUpload = (progress: UploadProgress): boolean => {
+  const wantsProgress = kase.expect.progress !== undefined;
+  const onUpload = (progress: UploadProgress): void => {
     events.push({ bytes_uploaded: progress.bytesUploaded, total_bytes: progress.totalBytes, parts_completed: progress.partsCompleted, total_parts: progress.totalParts });
-    return events.length !== pauseAfter;
   };
   const defined = (values: Record<string, unknown>): Record<string, unknown> =>
     Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
@@ -179,11 +180,7 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
     for await (const item of list) found.push(item.id);
     return { ids: found };
   };
-  const uploaded = (result: { complete: boolean; session: { id: string }; video: { id: string } | null }) => ({
-    complete: result.complete,
-    session_id: result.session.id,
-    video_id: result.video?.id ?? null,
-  });
+  const uploaded = (result: UploadResult) => ({ session_id: result.session.id, video_id: result.video.id });
 
   switch (name) {
     case 'videos.get':
@@ -200,8 +197,8 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
       return uploaded(
         await lakeview.uploads.start(
           await workspace.open(args.file as string),
+          args.content_type as VideoMimeType,
           defined({
-            contentType: args.content_type,
             sourceMetadata: args.source_metadata && camelKeys(args.source_metadata as Record<string, unknown>),
             folderId: args.folder_id,
             onProgress: wantsProgress ? onUpload : undefined,
@@ -218,7 +215,7 @@ async function call(lakeview: Lakeview, kase: Case, workspace: Workspace, events
       );
     case 'audioTracks.upload': {
       const file = await workspace.open(args.file as string);
-      return { id: (await lakeview.audioTracks.upload(args.video_id as string, file, args.duration_seconds as number)).id };
+      return { id: (await lakeview.audioTracks.upload(args.video_id as string, file, args.content_type as AudioTrackMimeType, args.duration_seconds as number)).id };
     }
     case 'liveEvents.list':
       return ids(lakeview.liveEvents.list());

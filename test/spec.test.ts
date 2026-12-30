@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
 import { OPS, SHAPES } from '../src/generated/ops.ts';
 import type { OperationSpec, Shape } from '../src/wire.ts';
-import { fakeClient } from './support/fake.ts';
+import { all, fakeClient } from './support/fake.ts';
 
 const root = join(import.meta.dirname, '..');
 const spec = JSON.parse(readFileSync(join(root, 'openapi/v1.json'), 'utf8'));
@@ -14,6 +15,40 @@ const api: { operations: { operation_id: string; resource: string; method: strin
 
 test('src/generated is what api.json and package.json produce', () => {
   execFileSync(process.execPath, [join(root, 'scripts/generate.mjs'), '--check'], { stdio: 'pipe' });
+});
+
+test('the generator stops when two things it prints would get one name', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'lakeview-generate-'));
+  /** What the generator says about api.json after `change`. */
+  const refusal = (change: (doctored: any) => void): string => {
+    const doctored = JSON.parse(readFileSync(join(root, 'api.json'), 'utf8'));
+    change(doctored);
+    writeFileSync(join(folder, 'api.json'), JSON.stringify(doctored));
+    const run = spawnSync(process.execPath, [join(root, 'scripts/generate.mjs'), '--check', `--api=${join(folder, 'api.json')}`], { encoding: 'utf8' });
+    assert.notEqual(run.status, 0);
+    return run.stderr;
+  };
+  const operation = (doctored: any, id: string) => doctored.operations.find((candidate: { operation_id: string }) => candidate.operation_id === id);
+  try {
+    assert.match(
+      refusal((doctored) => doctored.schemas.push({ ...doctored.schemas.find((schema: { name: string }) => schema.name === 'CreateImportData'), name: 'CreateImportRequest' })),
+      /the schema CreateImportRequest would be the second thing named CreateImportParams/,
+    );
+    assert.match(
+      refusal((doctored) => operation(doctored, 'v1.videos.index').query.push({ name: 'tags', required: false, kind: 'string' })),
+      /the query parameter tags of v1\.videos\.index would be the second thing named tags/,
+    );
+    assert.match(
+      refusal((doctored) => (operation(doctored, 'v1.videos.show').method = 'list')),
+      /the method videos\.list of v1\.videos\.\w+ would be the second thing named list/,
+    );
+    assert.match(
+      refusal((doctored) => doctored.schemas.push({ name: 'VideosListData', kind: 'object', fields: [] })),
+      /the parameters of v1\.videos\.index would be the second thing named VideosListParams/,
+    );
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test('every operation in the spec is sent with its method and path', () => {
@@ -125,8 +160,8 @@ test("every operation sends the spec's request and reads the spec's answer, its 
     const args = params === undefined ? ids : [...ids, params];
 
     assert.equal(typeof resource[method], 'function', `lakeview.${row.resource}.${method} (${operation.id}) is missing`);
-    const called = resource[method]!(...args) as Promise<unknown> | { toArray(): Promise<unknown[]> };
-    const result = 'toArray' in called ? await called.toArray() : await called;
+    const called = resource[method]!(...args) as Promise<unknown> | AsyncIterable<unknown>;
+    const result = called instanceof Promise ? await called : await all(called);
 
     let next = 0;
     const path = `/api/v1${operation.path.replace(/\{\w+\}/g, () => ids[next++]!)}`;

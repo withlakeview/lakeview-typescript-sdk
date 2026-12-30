@@ -48,28 +48,27 @@ A test account lasts 12 hours. Its videos carry a TEST mark and play only in emb
 
 ## Uploads
 
-`uploads.start(file, options)` creates the Upload Session, sends every part to storage and finalizes it. `file` is an `UploadSource`: `openFile(path)` on Node, or a `File`/`Blob` with a name.
+`uploads.start(file, contentType, options)` creates the Upload Session, sends every part to storage and finalizes it. `file` is an `UploadSource`: `openFile(path)` on Node, or a `File`/`Blob` with a name.
 
 ```ts
 import { openFile } from '@withlakeview/sdk/node';
 
-const upload = await lakeview.uploads.start(await openFile('intro.mp4'), {
+const upload = await lakeview.uploads.start(await openFile('intro.mp4'), 'video/mp4', {
   folderId: '7',
   sourceMetadata: { durationSeconds: 612 },
-  onSession: (session) => console.log('resume with', session.id),
   onProgress: ({ bytesUploaded, totalBytes, partsCompleted, totalParts }) => {
     console.log(`${bytesUploaded}/${totalBytes} bytes, part ${partsCompleted}/${totalParts}`);
   },
 });
-if (upload.video) console.log(upload.video.id, upload.video.status);
+console.log(upload.video.id, upload.video.status);
 ```
 
-- `UploadResult` is `{ session, video, complete }`. `video` is `null` and `complete` is `false` only when `onProgress` returned `false` to pause.
-- Continue a paused or failed upload with `uploads.resume(uploadSessionId, file, options)`; keep the id from `onSession`.
-- `contentType` is needed only when the file ending is not mp4, webm, mov, qt, mkv or ts.
+- `UploadResult` is `{ session, video }`. An upload runs to its end or throws; it has no pause.
+- `contentType` is required and sent as it is; its type lists what Lakeview takes. The SDK reads nothing from the file ending.
+- To be able to continue an upload that fails, make the session yourself with `uploads.createSession({ fileName, fileSize, contentType })`, keep its id, and send the file with `uploads.resume(uploadSessionId, file, options)`. Call `resume` again with the same id after a failure: it sends only the parts Lakeview does not have.
 - Other upload calls: `uploads.get(id)`, `uploads.cancel(id)`, `uploads.checkDuplicate({ contentHash })` (a SHA-256 hex digest).
 - `start()` and `resume()` are built on the generated `uploads.createSession`, `uploads.resumeSession` and `uploads.finalize`. Call those yourself only when you send the parts your own way: a created or resumed `UploadSession` has `presignedUrls` (PUT each part there, keep the `ETag`) and `completedParts`; both are `null` on a session read with `uploads.get`.
-- `audioTracks.upload(videoId, file, durationSeconds)` sends an aac, mp3 or wav file as another audio track, the same way.
+- `audioTracks.upload(videoId, file, contentType, durationSeconds)` sends an audio file (`'audio/mpeg'`, say) as another audio track, the same way.
 
 ### Waiting for the video
 
@@ -157,13 +156,14 @@ await lakeview.videos.reprocess(videoId, undefined, { idempotencyKey: `reprocess
 
 ## Lists and pagination
 
-List methods return a `List<T>`: an async iterable that reads every page for you. `toArray()` reads every item. A cursor list (`stats.dailyRows`, `stats.liveRows`, `stats.viewers`) asks for its next page as you loop; a page-numbered list (`videos.list` and the rest) is read to its end before the first item is handed out. Nothing is requested until the first item is asked for.
+List methods return a `List<T>`: an async iterable that reads every page for you. It has no `toArray()`: loop with `for await`. A cursor list (`stats.dailyRows`, `stats.liveRows`, `stats.viewers`) asks for its next page as you loop; a page-numbered list (`videos.list` and the rest) is read to its end before the first item is handed out. Nothing is requested until the first item is asked for.
 
 ```ts
 for await (const video of lakeview.videos.list({ folderId: '7', tags: ['onboarding'] })) {
   console.log(video.id, video.title);
 }
-const folders = await lakeview.folders.list({ parentId: null }).toArray();
+const folders = [];
+for await (const folder of lakeview.folders.list({ parentId: null })) folders.push(folder);
 ```
 
 `videos.list` takes `folderId` (`null` for videos in no folder), `includeSubfolders`, `tags`, `customFieldsMissing`, `notMatchingFields`, `search`, `status`, `origin` and `customFields`. `tags`, `customFieldsMissing` and `origin` are arrays, sent to the API as one value with commas. There is no call for a single page: narrow a long list with its filters. The one write that answers with many, `videos.requestCaptionTranslations`, is sent when called and returns a promise of an array. A page-numbered list that shrinks while it is read is read again from the start, so nothing is handed out before the last page is in; if it keeps changing you get a retryable `list_paging` error.
@@ -173,18 +173,19 @@ const folders = await lakeview.folders.list({ parentId: null }).toArray();
 Lakeview signs each delivery twice with the endpoint's secret: `Lakeview-Signature` (`t=<seconds>,v1=<hex>`, HMAC-SHA256 of the time, a dot and the raw body) and `Signature` (HMAC-SHA256 of the raw body alone). Verify the raw bytes before parsing JSON.
 
 ```ts
-import { verifiedWebhookBody } from '@withlakeview/sdk';
+import { verifyWebhook } from '@withlakeview/sdk';
 
 export async function handle(request: Request, secret: string): Promise<Response> {
-  const body = await verifiedWebhookBody(request, secret);
-  if (body === null) return new Response('Forbidden', { status: 403 });
+  const body = await request.text();
+  const signatures = { signature: request.headers.get('Signature'), timestampedSignature: request.headers.get('Lakeview-Signature') };
+  if (!(await verifyWebhook(body, signatures, secret))) return new Response('Forbidden', { status: 403 });
   const delivery = JSON.parse(body) as { event: string };
   console.log(delivery.event);
   return new Response(null, { status: 204 });
 }
 ```
 
-`verifiedWebhookBody` judges a delivery that has `Lakeview-Signature` by that header alone and refuses it when its time is more than 300 seconds from the clock; its third argument takes `{ toleranceSeconds, requireTimestamp }`. A delivery without the header passes on `Signature` alone, which a replayed delivery also does, so pass `{ requireTimestamp: true }` to refuse it. When your framework hands you the raw body another way, use `verifyWebhook(body, { signature, timestampedSignature }, secrets, options)` (returns a `Promise<boolean>`). `verifyWebhookSignature(body, signatureHeader, secrets)` checks `Signature` alone and gives no replay protection. All accept a list of secrets: pass `[newSecret, oldSecret]` while rotating. A delivery can arrive twice inside the tolerance: make the handler ignore a `meta.event_id` it has already handled.
+`verifyWebhook(body, { signature, timestampedSignature }, secrets, options)` returns a `Promise<boolean>`. It judges a delivery that has `Lakeview-Signature` by that header alone and refuses it when its time is more than 300 seconds from the clock; `options` takes `{ toleranceSeconds, requireTimestamp }`. A delivery without the header is refused unless `requireTimestamp` is `false`; then it passes on `Signature` alone, which a replayed delivery also does. `verifyWebhookSignature(body, signatureHeader, secrets)` checks `Signature` alone and gives no replay protection. All accept a list of secrets: pass `[newSecret, oldSecret]` while rotating. A delivery can arrive twice inside the tolerance: make the handler ignore a `meta.event_id` it has already handled.
 
 Manage endpoints with `webhookEndpoints.create({ url, subscriptions })` (only this answer and that of `rotateSecret` have the signing secret), `get`, `list`, `update` (send the full state), `rotateSecret`, `delete`, `deadLetters`, `replayDeadLetter` and `deliveryAttempts`. `subscriptions` take events such as `video.created` or a family such as `video.*`; the `WebhookSubscription` type lists them all.
 
@@ -199,10 +200,10 @@ await lakeview.videos.updateWatchLink(link.id, { allowsDownload: true }); // the
 const playback = await lakeview.videos.playback(videoId, { viewerRef: 'user-42' });
 const folder = await lakeview.folders.create({ name: 'Drafts' });
 const found = await lakeview.search.query({ q: 'pricing', language: 'en' }); // found.moments
-const rows = await lakeview.stats.dailyRows({ changedSince: '2026-11-20T02:00:00Z' }).toArray();
+const rows = lakeview.stats.dailyRows({ changedSince: '2026-11-20T02:00:00Z' }); // a List: read it with for await
 const manifest = await lakeview.exports.manifestForVideo(videoId); // manifest.objects: { key, url, kind }
 const stream = await lakeview.liveStreams.reserve({ title: 'Town hall' }); // stream.ingest.streamKey is shown only here
-console.log(video.title, link.url, playback, folder.id, found.moments.length, rows.length, manifest.objects.length, stream.id);
+console.log(video.title, link.url, playback, folder.id, found.moments.length, rows, manifest.objects.length, stream.id);
 ```
 
 - `videos`: `list`, `get`, `create`, `update`, `delete`, `archive`, `moveToFolder`, `renditions`, `playback`, `reprocess`, `retryFailed`, `replaceSource`, `transcript`, `correctTranscript`, `exportTranscript`, `retranscribe`, `transcribeAnyway`, `requestCaptionTranslations`, `replaceChapters`, `tags`, `renameTag`, `deleteTag`, `watchLinks`, `createWatchLink`, `updateWatchLink`, `revokeWatchLink`, `publicLink`, `turnOnPublicLink`, `turnOffPublicLink`, and the `DryRun` calls above.
@@ -228,7 +229,7 @@ const fake = new Lakeview({
   token: 'test',
   fetch: async () => Response.json({ data: [], meta: { last_page: 1, total: 0 } }),
 });
-console.log(await fake.videos.list().toArray()); // []
+for await (const video of fake.videos.list()) console.log(video.id); // prints nothing: the list is empty
 ```
 
 ## When this is not enough

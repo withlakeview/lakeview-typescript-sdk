@@ -25,6 +25,8 @@ export interface RequestOptions {
   /**
    * Sent in place of the key the SDK makes for a write. Use the same key again to repeat a write safely across processes.
    * Lakeview takes 1 to 255 printable ASCII characters; any other key throws an `invalid_argument` error.
+   * A read ignores it, and so do the few writes Lakeview reads no key for, such as making a test account.
+   * An upload in parts is several writes and takes no key of yours.
    */
   idempotencyKey?: string;
   /** Stops the call: no further try or part is started once it is aborted, and a wait between two of them ends at once. */
@@ -56,7 +58,7 @@ export interface ApiResponse {
   body: unknown;
 }
 
-export const DEFAULT_BASE_URL = 'https://withlakeview.com/api/v1';
+const DEFAULT_BASE_URL = 'https://withlakeview.com/api/v1';
 
 /** An API request is sent at most this many times. */
 const API_TRIES = 3;

@@ -61,7 +61,7 @@ import { openFile } from '@withlakeview/sdk/node';
 const lakeview = new Lakeview({ token: 't' });
 export const video: Promise<Video> = lakeview.videos.get('vid-1');
 export const source: Promise<UploadSource> = openFile('./clip.mp4');
-export const upload = async () => lakeview.uploads.start(await openFile('./clip.mp4'));
+export const upload = async () => lakeview.uploads.start(await openFile('./clip.mp4'), 'video/mp4');
 TS
 cat >tsconfig.json <<'JSON'
 {

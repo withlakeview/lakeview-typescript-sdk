@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { inspect } from 'node:util';
 import { Lakeview, LakeviewError, type ClientOptions } from '../src/index.ts';
-import { apiError, fakeClient, json, videoResource } from './support/fake.ts';
+import { all, apiError, fakeClient, json, videoResource } from './support/fake.ts';
 
 test('the default API address is production, and any other can be set', async () => {
   const sent: string[] = [];
@@ -37,6 +37,24 @@ test('the token is not in the client, its errors or anything printed from them',
     const printed = `${inspect(value, { depth: 10, showHidden: true })} ${JSON.stringify(value)} ${String(value)} ${(value as Error).stack ?? ''}`;
     assert.ok(!printed.includes('secret-token-value'), printed);
   }
+});
+
+test('a credential the caller sends is in no error of the call', async () => {
+  const address = 'https://media.example.test/master.mp4?signature=let-me-in';
+  const failure = Object.assign(new TypeError('fetch failed'), { cause: new Error('connect ECONNREFUSED') });
+  const { lakeview } = fakeClient([apiError(422, 'validation_failed'), failure, failure, failure]);
+  for (const kind of ['validation_failed', 'transport']) {
+    const error = await lakeview.imports.createFromUrl({ url: address }).catch((thrown) => thrown);
+    assert.equal(error.kind, kind);
+    const printed = `${inspect(error, { depth: 10, showHidden: true })} ${JSON.stringify(error)} ${String(error)} ${error.stack}`;
+    assert.ok(!printed.includes('let-me-in'), printed);
+  }
+});
+
+test('an error answer without meta.category has no category, whatever its code', async () => {
+  const { lakeview } = fakeClient([apiError(404, 'resource_not_found'), json({ errors: [{ status: '404', code: 'resource_not_found', title: 'Gone.', meta: { category: 'invalid_request' } }] }, 404)]);
+  assert.equal((await lakeview.videos.get('vid-1').catch((thrown) => thrown)).category, null);
+  assert.equal((await lakeview.videos.get('vid-1').catch((thrown) => thrown)).category, 'invalid_request');
 });
 
 test('without a token no Authorization header is sent', async () => {
@@ -146,9 +164,9 @@ test('an id that is empty or only dots is refused before anything is sent', asyn
 
 test('filters are written the way the API reads them', async () => {
   const { lakeview, sent } = fakeClient([json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: [], meta: { last_page: 1, total: 0 } }), json({ data: { id: 's-1', type: 'searches', attributes: {} } })]);
-  await lakeview.videos
-    .list({ folderId: null, tags: ['a', 'b'], customFieldsMissing: [], origin: ['uploaded', 'imported'], include: ['renditions', 'folder'], customFields: { partner: 'Acme', regions: ['eu', 'us'], featured: true, unset: undefined as unknown as string }, notMatchingFields: true, includeSubfolders: false })
-    .toArray();
+  await all(
+    lakeview.videos.list({ folderId: null, tags: ['a', 'b'], customFieldsMissing: [], origin: ['uploaded', 'imported'], include: ['renditions', 'folder'], customFields: { partner: 'Acme', regions: ['eu', 'us'], featured: true, unset: undefined as unknown as string }, notMatchingFields: true, includeSubfolders: false }),
+  );
   assert.deepEqual([...sent[0]!.url.searchParams], [
     ['filter[folder_id]', 'null'],
     ['filter[tags]', 'a,b'],
@@ -161,7 +179,7 @@ test('filters are written the way the API reads them', async () => {
     ['include', 'renditions,folder'],
     ['page', '1'],
   ]);
-  await lakeview.folders.list({ parentId: '12' }).toArray();
+  await all(lakeview.folders.list({ parentId: '12' }));
   assert.deepEqual([...sent[1]!.url.searchParams], [['filter[parent_id]', '12'], ['page', '1']]);
   // The fixture search has no attributes, so the read of the answer stops; the query is what this test is about.
   await lakeview.search.query({ q: 'pricing', videoIds: ['vid-1', 'vid-2'], relaxDedup: true }).catch(() => {});
@@ -196,7 +214,7 @@ test('a key that is no parameter of a call without a body is refused before anyt
 
 test('a comma list given as one string is sent as it is', async () => {
   const { lakeview, sent } = fakeClient([json({ data: [], meta: { last_page: 1, total: 0 } })]);
-  await lakeview.videos.list({ tags: 'a,b' as unknown as string[] }).toArray();
+  await all(lakeview.videos.list({ tags: 'a,b' as unknown as string[] }));
   assert.deepEqual([...sent[0]!.url.searchParams], [['filter[tags]', 'a,b'], ['page', '1']]);
 });
 

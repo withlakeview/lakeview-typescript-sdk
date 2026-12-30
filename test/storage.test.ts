@@ -24,7 +24,7 @@ const ONE_PART = [{ part_number: 1, url: SIGNED }];
 
 test('a storage request carries no token, and follows no redirect', async () => {
   const { lakeview, sent } = fakeClient([json({ data: session('u-1', 'video', 3, ONE_PART) }, 201), new Response(null, { status: 302, headers: { Location: 'https://elsewhere.example.test/' } })]);
-  const error = await lakeview.uploads.start(new File(['abc'], 'clip.mp4')).catch((thrown: unknown) => thrown);
+  const error = await lakeview.uploads.start(new File(['abc'], 'clip.mp4'), 'video/mp4').catch((thrown: unknown) => thrown);
   assert.ok(error instanceof LakeviewError);
   assert.equal(error.kind, 'storage');
   assert.equal(error.status, 302);
@@ -38,7 +38,7 @@ test("a storage error never shows the presigned URL's query string", async () =>
   const unanswered = Object.assign(new TypeError(`fetch failed for ${SIGNED}`), { cause: new Error(SIGNED) });
   const { lakeview } = fakeClient([json({ data: session('u-1', 'video', 3, ONE_PART) }, 201), unanswered, unanswered, unanswered, json({ data: session('u-2', 'video', 3, ONE_PART) }, 201), new Response('gone', { status: 404 })]);
   for (const status of [null, 404]) {
-    const error = (await lakeview.uploads.start(new File(['abc'], 'clip.mp4')).catch((thrown: unknown) => thrown)) as LakeviewError;
+    const error = (await lakeview.uploads.start(new File(['abc'], 'clip.mp4'), 'video/mp4').catch((thrown: unknown) => thrown)) as LakeviewError;
     assert.equal(error.kind, 'storage');
     assert.equal(error.status, status);
     assert.ok(error.message.includes('https://storage.example.test/a/source.mp4'));
@@ -57,34 +57,51 @@ test('an audio track goes up in parts and is finished with its duration', async 
     json({ data: track }, 201),
   ]);
   // The fixture track has no attributes, so the read of the last answer stops; the requests before it are what this test is about.
-  await lakeview.audioTracks.upload('vid-1', await openFile(join(folder, 'voice.mp3')), 61).catch(() => {});
+  await lakeview.audioTracks.upload('vid-1', await openFile(join(folder, 'voice.mp3')), 'audio/mpeg', 61).catch(() => {});
   assert.deepEqual(JSON.parse(sent[0]!.body as string), { file_name: 'voice.mp3', file_size: 7, content_type: 'audio/mpeg' });
   assert.deepEqual([new TextDecoder().decode(sent[1]!.body as Uint8Array), new TextDecoder().decode(sent[2]!.body as Uint8Array)], ['0123', '456']);
   assert.equal(sent[3]!.url.pathname, '/api/v1/videos/vid-1/audio-track-uploads/u-9/finalize');
   assert.deepEqual(JSON.parse(sent[3]!.body as string), { declared_duration_seconds: 61, parts: [{ part_number: 1, etag: '"e1"' }, { part_number: 2, etag: '"e2"' }] });
 });
 
-test('a file that is not audio is refused as an audio track, and a web File uploads without the Node entry point', async () => {
+test('a web File uploads without the Node entry point', async () => {
   const { lakeview, sent } = fakeClient([
     json({ data: session('u-1', 'video', 3, [{ part_number: 1, url: SIGNED }]) }, 201),
     new Response(null, { headers: { ETag: '"e1"' } }),
     json({ data: videoResource('vid-1') }, 201),
   ]);
-  await assert.rejects(lakeview.audioTracks.upload('vid-1', new File(['abc'], 'clip.mp4'), 3), { kind: 'invalid_argument' });
-  const result = await lakeview.uploads.start(new File(['abc'], 'clip.mp4'));
-  assert.equal(result.video?.id, 'vid-1');
+  const result = await lakeview.uploads.start(new File(['abc'], 'clip.mp4'), 'video/mp4');
+  assert.equal(result.video.id, 'vid-1');
   assert.equal(await (sent[1]!.body as Blob).text(), 'abc');
 });
 
-test('an upload names its session before the first part, and a file that cannot be read is not blamed on storage', async () => {
+test('a file that cannot be read is not blamed on storage', async () => {
   const { lakeview, sent, slept } = fakeClient([
     json({ data: session('u-7', 'video', 3, [{ part_number: 1, url: SIGNED }]) }, 201),
   ]);
-  const seen: string[] = [];
   const unreadable = { name: 'clip.mp4', size: 3, slice: () => Promise.reject(new LakeviewError('invalid_argument', 'the file got shorter')) };
-  await assert.rejects(lakeview.uploads.start(unreadable, { onSession: (started) => seen.push(started.id) }), /the file got shorter/);
-  assert.deepEqual(seen, ['u-7']);
+  await assert.rejects(lakeview.uploads.start(unreadable, 'video/mp4'), /the file got shorter/);
   assert.equal(sent.length, 1);
   assert.deepEqual(slept, []);
 });
 
+test('an upload goes on to its end whatever onProgress returns, and a session the caller made is sent with resume', async () => {
+  const urls = [1, 2].map((part) => ({ part_number: part, url: `https://storage.example.test/parts/${part}?X-Amz-Signature=s${part}` }));
+  const { lakeview, sent } = fakeClient([
+    json({ data: session('u-3', 'video', 7, urls) }, 201),
+    json({ data: session('u-3', 'video', 7, urls) }),
+    new Response(null, { headers: { ETag: '"e1"' } }),
+    new Response(null, { headers: { ETag: '"e2"' } }),
+    json({ data: videoResource('vid-3') }, 201),
+  ]);
+  const made = await lakeview.uploads.createSession({ fileName: 'clip.mp4', fileSize: 7, contentType: 'video/mp4' });
+  const result = await lakeview.uploads.resume(made.id, new File(['0123456'], 'clip.mp4'), { onProgress: () => false });
+  assert.equal(result.video.id, 'vid-3');
+  assert.deepEqual(sent.map((request) => `${request.method} ${request.url.pathname}`), [
+    'POST /api/v1/uploads',
+    'POST /api/v1/uploads/u-3/resume',
+    'PUT /parts/1',
+    'PUT /parts/2',
+    'POST /api/v1/uploads/u-3/finalize',
+  ]);
+});
