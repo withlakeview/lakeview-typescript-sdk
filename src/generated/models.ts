@@ -568,9 +568,10 @@ export interface CreateScreeningParams {
  * file. They let a file that is clearly over your plan's limits be refused before you upload
  * it. They never approve a file: Lakeview checks the real values after the upload.
  *
- * When your Team cannot go past its processing allowance, an upload also holds back processing
- * until the Video is processed: `declared_duration_seconds` plus a margin, or your plan's longest
- * Video when you send none. A file longer than what its upload held back fails processing.
+ * If your Team stops at its processing allowance, Lakeview reserves the declared length plus
+ * a margin. A longer file fails processing. Without a declaration, the upload reserves nothing.
+ * At finalize, Lakeview reserves the duration you send plus a margin, up to your plan's limit.
+ * Engine still accepts files up to that limit.
  *
  * `content_hash` is the lowercase hex SHA-256 of the file, computed before the upload starts.
  * It is optional. When you send it, the Video keeps it, so an upload and an import of the same
