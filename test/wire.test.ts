@@ -13,6 +13,24 @@ test('a resource is read into camelCase, with the keys of a map left as they are
   assert.equal(video.renditions, undefined);
 });
 
+test("a listed Video's search markup keeps the schema.org keys of its VideoObject, so it prints as JSON-LD", async () => {
+  const videoObject = {
+    '@context': 'https://schema.org',
+    '@type': 'VideoObject',
+    name: 'Intro',
+    thumbnailUrl: 'https://cdn.example.test/poster.jpg',
+    uploadDate: '2026-01-01T00:00:00Z',
+    embedUrl: 'https://example.test/embed/vid-1',
+    contentUrl: 'https://example.test/search/vid-1.m3u8',
+  };
+  const searchMarkup = { video_object: videoObject, key_moments: [{ name: 'Start', start_offset: 0, end_offset: 30 }] };
+  const { lakeview } = fakeClient([json({ data: videoResource('vid-1', { search_listing: true, search_markup: searchMarkup }) })]);
+  const video = await lakeview.videos.get('vid-1');
+  assert.equal(video.searchListing, true);
+  assert.deepEqual(video.searchMarkup?.videoObject, videoObject);
+  assert.deepEqual(video.searchMarkup?.keyMoments, [{ name: 'Start', startOffset: 0, endOffset: 30 }]);
+});
+
 test('a relationship is filled from included, in the order the resource names it', async () => {
   const rendition = (id: string, label: string) => ({ id, type: 'renditions', attributes: { kind: 'hls', resolution_label: label, bitrate: 1000, status: 'ready' } });
   const data = {

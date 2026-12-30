@@ -3141,6 +3141,13 @@ export interface VideoMetadataParams {
    * Required when you send `field_schema_id`.
    */
   customFields?: Record<string, unknown>;
+  /**
+   * Whether the Video gives its `search_markup`, so search engines can find it on the
+   * pages that embed it. Only the owner or an admin may send it, and an API Token only
+   * when the person who made it was the owner or an admin then; anyone else gets a 403.
+   * Leave it out to keep the switch as it is.
+   */
+  searchListing?: boolean;
 }
 
 /** The MIME types a video upload may declare. The browser checks a file against the same list before it starts an upload. */
@@ -3249,6 +3256,55 @@ export interface Video {
    * jobs qualify and an empty object when the jobs have no stages.
    */
   processingStages: Record<string, string> | null;
+  /**
+   * Whether the Video gives its `search_markup`, so search engines can find it on the
+   * pages that embed it. Off until the owner or an admin turns it on.
+   */
+  searchListing: boolean;
+  /**
+   * What a page that embeds the Video prints so a search engine can list it, or null
+   * when `search_listing` is off, when the Video can't play, when it is the Replay of
+   * an embed-only Event, and when it is deleted, taken down or archived.
+   * `video_object` is a schema.org `VideoObject`: print it in the page as JSON-LD, with
+   * each `<` written as `\u003c`. Its `contentUrl` is the Video's Search file
+   * address, which only Google's crawler can fetch. `key_moments` lists the Video's
+   * Chapters in seconds, and is empty for a Video under 30 seconds, with no Chapters,
+   * or with two Chapters that start at the same second. Add each key moment to the
+   * `VideoObject` as a `Clip` in `hasPart`, with the address of your page and the time
+   * in it.
+   */
+  searchMarkup: {
+    /** A schema.org `VideoObject` for the Video. Print it as JSON-LD, with each `<` written as `\u003c`. */
+    videoObject: {
+      /** Always `https://schema.org`. */
+      "@context": string;
+      /** Always `VideoObject`. */
+      "@type": string;
+      /** The Video's title. */
+      name: string;
+      /** The Video's description as plain text. Left out when the Video has none. */
+      description?: string;
+      /** The Video's poster. Unlike `thumbnail_url`, the address does not expire, so a search engine can keep it. */
+      thumbnailUrl: string;
+      /** When the Video was added, in ISO 8601 with a time zone. */
+      uploadDate: string;
+      /** The Video's length in ISO 8601, in whole seconds. Left out until the length is known. */
+      duration?: string;
+      /** The Video's embed address, the one the iframe loads. */
+      embedUrl: string;
+      /** The Video's Search file address, an HLS playlist that Google fetches to show previews and key moments. It never expires. Only Google's crawler can fetch it, and only while the Video is listed; a request that is not from Google gets a 403. What Google fetches counts toward your monthly delivery amount, never as a view. */
+      contentUrl: string;
+    };
+    /** The Video's Chapters as key moments, in the order they play. Empty for a Video under 30 seconds, with no Chapters, or with two Chapters that start at the same second. */
+    keyMoments: {
+      /** The Chapter's title. */
+      name: string;
+      /** Where the key moment starts, in whole seconds from the start of the Video. */
+      startOffset: number;
+      /** Where the key moment ends: where the next one starts, or the end of the Video for the last one. */
+      endOffset: number;
+    }[];
+  } | null;
   /** When the Video was created. */
   createdAt: string;
   /** When the Video was last changed. */

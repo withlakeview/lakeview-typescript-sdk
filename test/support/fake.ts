@@ -73,6 +73,8 @@ export function videoResource(id: string, attributes: Record<string, unknown> = 
       folder_id: null,
       processing_status: 'completed',
       processing_stages: null,
+      search_listing: false,
+      search_markup: null,
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-02T00:00:00Z',
       ...attributes,
