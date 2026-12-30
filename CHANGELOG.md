@@ -15,7 +15,7 @@ The SDK is cut back to the calls of the API, the upload in parts and the webhook
 - Breaking: `uploads.start()` takes the content type as its second argument: `uploads.start(file, 'video/mp4', options)`. The SDK no longer reads it from the file ending, and the `contentType` option and the `StartUploadOptions` type are gone. Lakeview says which types it takes; the argument's type lists them.
 - Breaking: `audioTracks.upload()` takes the content type as its third argument: `audioTracks.upload(videoId, file, 'audio/mpeg', durationSeconds)`. A file ending the SDK did not know is no longer refused before anything is sent.
 - Breaking: an upload cannot be paused. What `onProgress` returns is ignored, and `UploadResult` is `{ session, video }`: `complete` is gone and `video` is never `null`. Stop an upload with `signal`.
-- Breaking: the `onSession` option is gone. To be able to continue an upload after a failure, make the Upload Session with `uploads.createSession({ fileName, fileSize, contentType })`, keep its id, and send the file with `uploads.resume(id, file)`. Call `resume()` again with the same id after a failure.
+- Breaking: the `onSession` option is gone. To get the id before sending the file, make the Upload Session with `uploads.createSession({ fileName, fileSize, contentType })`, keep its id, and send the file with `uploads.resume(id, file)`. Call `resume()` again with the same id after a failure.
 - Breaking: `List.toArray()` is gone. Loop over a list with `for await`, or call `Array.fromAsync(list)`.
 - Breaking: `verifiedWebhookBody()` is gone. Read the body yourself and call `verifyWebhook(body, { signature, timestampedSignature }, secret)` with the values of the `Signature` and `Lakeview-Signature` headers.
 - Breaking: `DEFAULT_BASE_URL` is no longer exported. A client without `baseUrl` still uses `https://withlakeview.com/api/v1`.
@@ -23,6 +23,7 @@ The SDK is cut back to the calls of the API, the upload in parts and the webhook
 - The error codes in `ApiErrorCode` are written from the API spec when the SDK is built, so a code the API adds becomes a kind of its own with the next release.
 - A Video has `searchListing`, the switch that lets search engines list it, and `searchMarkup`, the schema.org `VideoObject` and the key moments a page that embeds the Video prints, or `null` while the Video is not listed. `videos.update()` takes `searchListing`; only the owner or an admin may send it. `searchMarkup.videoObject` keeps the API's schema.org keys, so `JSON.stringify()` of it is the JSON-LD to print.
 - Writes and calls to `exports.manifestForVideo()` and `exports.get()` have 30 seconds per try by default. Other GETs still have 8 seconds and requests carrying a file still have 300 seconds.
+- If `uploads.start()` throws a `LakeviewError` after creating the Upload Session, pass `error.uploadSessionId` and the file to `uploads.resume()`.
 
 ## [0.7.0] - 2026-12-30
 

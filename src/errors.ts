@@ -58,6 +58,8 @@ export interface ErrorFields {
 /** The one error the SDK throws. `kind` says what happened; an error answer from the API also carries what the server sent. */
 export class LakeviewError extends Error implements ErrorFields {
   readonly kind: ErrorKind;
+  /** Pass this id to `uploads.resume()` if `uploads.start()` failed after creating the Upload Session. */
+  declare readonly uploadSessionId?: string;
   /** The server's error code, that of the first entry; empty when there is none. */
   readonly code: string;
   /** The HTTP status of the answer; null when there was none. */

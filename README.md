@@ -92,7 +92,9 @@ In a browser or a Worker, pass a `File` in place of `openFile()`.
 
 ### Continue an upload that failed
 
-An upload runs to its end or throws. To be able to continue one, make the Upload Session yourself and keep its id. `uploads.resume()` sends only the parts Lakeview does not have yet, so call it again with the same id after a failure.
+If `uploads.start()` throws a `LakeviewError` after creating the Upload Session, call `lakeview.uploads.resume(error.uploadSessionId, file)` when the id is present. It sends only the parts Lakeview still needs.
+
+You can also create the Upload Session yourself and keep its id before sending the file. If the upload fails, call `resume()` again with the same id.
 
 ```ts
 import { openFile } from '@withlakeview/sdk/node';

@@ -46,6 +46,17 @@ test("a storage error never shows the presigned URL's query string", async () =>
   }
 });
 
+test('a failed start gives the caller the Upload Session id to resume', async () => {
+  const { lakeview } = fakeClient([
+    json({ data: session('u-7', 'video', 3, ONE_PART) }, 201),
+    new Response(null, { status: 403 }),
+  ]);
+  const error = await lakeview.uploads.start(new File(['abc'], 'clip.mp4'), 'video/mp4').catch((thrown: unknown) => thrown);
+  assert.ok(error instanceof LakeviewError);
+  assert.equal(error.kind, 'storage');
+  assert.equal(error.uploadSessionId, 'u-7');
+});
+
 test('an audio track goes up in parts and is finished with its duration', async () => {
   await writeFile(join(folder, 'voice.mp3'), '0123456');
   const urls = [1, 2].map((part) => ({ part_number: part, url: `https://storage.example.test/parts/${part}?X-Amz-Signature=s${part}` }));
