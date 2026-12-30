@@ -66,14 +66,16 @@ test('a 429 with Retry-After 45 waits 45 seconds plus under a second of jitter b
   assert.equal(slept.length, 2);
 });
 
-test('a retry_after_seconds of 1000 is capped at 300 seconds before jitter', async () => {
-  const failure = json({ errors: [{ code: 'rate_limited', meta: { retryable: true, retry_after_seconds: 1000 } }] }, 429);
-  const { lakeview, slept } = fakeClient([failure, json({ data: videoResource('vid-1') })]);
-  assert.equal((await lakeview.videos.get('vid-1')).id, 'vid-1');
-  assert.equal(slept[0], 250);
-  assert.ok(slept[1]! >= 300_000 && slept[1]! < 301_000, `slept ${slept[1]}`);
-  assert.equal(slept.length, 2);
-});
+for (const seconds of [1000, 9_000_000_000]) {
+  test(`a retry_after_seconds of ${seconds} is capped at 300 seconds before jitter`, async () => {
+    const failure = json({ errors: [{ code: 'rate_limited', meta: { retryable: true, retry_after_seconds: seconds } }] }, 429);
+    const { lakeview, slept } = fakeClient([failure, json({ data: videoResource('vid-1') })]);
+    assert.equal((await lakeview.videos.get('vid-1')).id, 'vid-1');
+    assert.equal(slept[0], 250);
+    assert.ok(slept[1]! >= 300_000 && slept[1]! < 301_000, `slept ${slept[1]}`);
+    assert.equal(slept.length, 2);
+  });
+}
 
 test('an API request that takes longer than the time limit counts as unanswered', async () => {
   let tries = 0;
