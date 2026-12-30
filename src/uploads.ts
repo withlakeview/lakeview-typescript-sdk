@@ -1,5 +1,5 @@
 import { LakeviewError } from './errors.ts';
-import type { AudioTrack, FinalizeUploadSessionParams, UploadSession, Video } from './generated/models.ts';
+import type { AudioTrack, AudioTrackMimeType, FinalizeUploadSessionParams, UploadSession, Video, VideoMimeType } from './generated/models.ts';
 import { AudioTracksOperations, UploadsOperations } from './generated/resources.ts';
 import type { Http, RequestOptions } from './http.ts';
 
@@ -9,7 +9,7 @@ import type { Http, RequestOptions } from './http.ts';
  * without reading the file into memory.
  */
 export interface UploadSource {
-  /** The file's name, ending included. The content type is read from the ending. */
+  /** The file's name, ending included. Lakeview keeps it as the name of the upload. */
   readonly name: string;
   /** Bytes in the file. */
   readonly size: number;
@@ -27,32 +27,19 @@ export interface UploadProgress {
 export type SourceMetadata = NonNullable<FinalizeUploadSessionParams['sourceMetadata']>;
 
 export interface UploadOptions {
-  /** Called after each part. Return `false` to pause; continue later with `uploads.resume()`. */
-  onProgress?: (progress: UploadProgress) => boolean | void | Promise<boolean | void>;
+  /** Called after each part. */
+  onProgress?: (progress: UploadProgress) => unknown;
   /** What you already know about the file, such as its duration. Sent when the upload is finished. */
   sourceMetadata?: SourceMetadata;
-  /**
-   * Called with the Upload Session before the first part goes up. Keep its id:
-   * when the upload fails part-way, `uploads.resume()` continues from it.
-   */
-  onSession?: (session: UploadSession) => unknown;
   /** The Folder to file the Video in. */
   folderId?: string;
   /** Stops the upload: no further part is started once it is aborted. */
   signal?: AbortSignal;
 }
 
-export interface StartUploadOptions extends UploadOptions {
-  /** Needed only when the file's ending is not mp4, webm, mov, qt, mkv or ts. */
-  contentType?: string;
-}
-
 export interface UploadResult {
   session: UploadSession;
-  /** Null only when `onProgress` paused the upload. */
-  video: Video | null;
-  /** False when `onProgress` paused the upload: it is not finished, and `resume()` finishes it. */
-  complete: boolean;
+  video: Video;
 }
 
 interface Part {
@@ -60,28 +47,7 @@ interface Part {
   etag: string;
 }
 
-const VIDEO_TYPES: Record<string, string> = {
-  mp4: 'video/mp4',
-  webm: 'video/webm',
-  mov: 'video/quicktime',
-  qt: 'video/quicktime',
-  mkv: 'video/x-matroska',
-  ts: 'video/mp2t',
-};
-
-const AUDIO_TYPES: Record<string, string> = {
-  aac: 'audio/aac',
-  mp3: 'audio/mpeg',
-  wav: 'audio/wav',
-};
-
 const baseName = (name: string): string => name.split(/[\\/]/).pop() ?? name;
-
-function ending(name: string): string {
-  const file = baseName(name);
-  const dot = file.lastIndexOf('.');
-  return dot < 0 ? '' : file.slice(dot + 1).toLowerCase();
-}
 
 /** Refuses an empty file before any Upload Session exists: a session for an empty file could never be finished. */
 function sizeOf(file: UploadSource): number {
@@ -92,11 +58,10 @@ function sizeOf(file: UploadSource): number {
 }
 
 /**
- * Uploads the parts the plan still misses, one at a time, in the order the
- * server lists them. Returns every part in ascending order, or null when
- * `onProgress` paused the upload: there is no full part list to finish with yet.
+ * Uploads the parts the session still misses, one at a time, in the order the
+ * server lists them. Returns every part in ascending order.
  */
-async function uploadParts(http: Http, file: UploadSource, session: UploadSession, options: UploadOptions): Promise<Part[] | null> {
+async function uploadParts(http: Http, file: UploadSource, session: UploadSession, options: UploadOptions): Promise<Part[]> {
   const fileSize = sizeOf(file);
   // A file of another size would be cut at the wrong places.
   if (fileSize !== session.fileSize) {
@@ -119,8 +84,7 @@ async function uploadParts(http: Http, file: UploadSource, session: UploadSessio
     const etag = await http.putPart(url, async () => (await file.slice(offset, offset + length)) as BodyInit, options.signal);
     done.push({ partNumber, etag });
     bytesUploaded += length;
-    const goOn = await options.onProgress?.({ bytesUploaded, totalBytes: fileSize, partsCompleted: done.length, totalParts });
-    if (goOn === false) return null;
+    await options.onProgress?.({ bytesUploaded, totalBytes: fileSize, partsCompleted: done.length, totalParts });
   }
   return done.sort((a, b) => a.partNumber - b.partNumber);
 }
@@ -130,29 +94,28 @@ const requestOptions = (signal: AbortSignal | undefined): RequestOptions => (sig
 export class Uploads extends UploadsOperations {
   /**
    * Uploads a file in parts and finishes the upload, which creates the Video.
-   * When `onProgress` pauses it, the result has no Video and `complete` is
-   * false; continue with `resume()`.
+   * `contentType` is sent as it is: Lakeview says which types it takes.
+   *
+   * It runs to its end or throws. To be able to continue after a failure, make
+   * the Upload Session yourself with `createSession()`, keep its id, and send
+   * the file with `resume()`.
    */
-  async start(file: UploadSource, options: StartUploadOptions = {}): Promise<UploadResult> {
+  async start(file: UploadSource, contentType: VideoMimeType, options: UploadOptions = {}): Promise<UploadResult> {
     const fileSize = sizeOf(file);
-    const contentType = options.contentType ?? VIDEO_TYPES[ending(file.name)];
-    if (!contentType) {
-      throw new LakeviewError('invalid_argument', `Cannot tell the content type of "${file.name}" from its ending. Pass contentType.`);
-    }
-    const session = await this.createSession({ fileName: baseName(file.name), fileSize, contentType: contentType as 'video/mp4' }, requestOptions(options.signal));
+    const session = await this.createSession({ fileName: baseName(file.name), fileSize, contentType }, requestOptions(options.signal));
     return this.#run(session, file, options);
   }
 
-  /** Uploads only the parts the server is still missing, then finishes the upload. */
+  /**
+   * Uploads only the parts the server is still missing, then finishes the upload.
+   * Call it again with the same id when it fails part-way.
+   */
   async resume(uploadSessionId: string, file: UploadSource, options: UploadOptions = {}): Promise<UploadResult> {
     return this.#run(await this.resumeSession(uploadSessionId, requestOptions(options.signal)), file, options);
   }
 
   async #run(session: UploadSession, file: UploadSource, options: UploadOptions): Promise<UploadResult> {
-    await options.onSession?.(session);
     const parts = await uploadParts(this.http, file, session, options);
-    if (parts === null) return { session, video: null, complete: false };
-
     const video = await this.finalize(
       session.id,
       {
@@ -162,25 +125,21 @@ export class Uploads extends UploadsOperations {
       },
       requestOptions(options.signal),
     );
-    return { session, video, complete: true };
+    return { session, video };
   }
 }
 
 export class AudioTracks extends AudioTracksOperations {
   /**
-   * Uploads an aac, mp3 or wav file in parts as another audio track of the Video.
-   * `durationSeconds` is the audio file's length: Lakeview refuses the upload
+   * Uploads an audio file in parts as another audio track of the Video.
+   * `contentType` is sent as it is. `durationSeconds` is the audio file's length: Lakeview refuses the upload
    * when it is too far from the Video's own, so no encode is spent on the wrong file.
    */
-  async upload(videoId: string, file: UploadSource, durationSeconds: number, options: { signal?: AbortSignal } = {}): Promise<AudioTrack> {
+  async upload(videoId: string, file: UploadSource, contentType: AudioTrackMimeType, durationSeconds: number, options: { signal?: AbortSignal } = {}): Promise<AudioTrack> {
     const fileSize = sizeOf(file);
-    const contentType = AUDIO_TYPES[ending(file.name)];
-    if (!contentType) {
-      throw new LakeviewError('invalid_argument', `Cannot upload "${file.name}" as an audio track: Lakeview accepts aac, mp3 and wav.`);
-    }
     const call = requestOptions(options.signal);
-    const session = await this.createUpload(videoId, { fileName: baseName(file.name), fileSize, contentType: contentType as 'audio/aac' }, call);
-    const parts = (await uploadParts(this.http, file, session, { signal: options.signal })) as Part[];
+    const session = await this.createUpload(videoId, { fileName: baseName(file.name), fileSize, contentType }, call);
+    const parts = await uploadParts(this.http, file, session, { signal: options.signal });
     return this.finalizeUpload(videoId, session.id, { declaredDurationSeconds: durationSeconds, parts }, call);
   }
 }

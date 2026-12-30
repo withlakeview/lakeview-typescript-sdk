@@ -21,8 +21,7 @@ import { openFile } from '@withlakeview/sdk/node';
 const lakeview = new Lakeview({ token: process.env.LAKEVIEW_API_TOKEN });
 
 // Upload the file. The SDK splits it into parts and finishes the upload.
-const upload = await lakeview.uploads.start(await openFile('intro.mp4'));
-if (!upload.video) throw new Error('The upload was paused.');
+const upload = await lakeview.uploads.start(await openFile('intro.mp4'), 'video/mp4');
 
 // Lakeview now processes the video. Ask every two seconds until it is done.
 let video = await lakeview.videos.get(upload.video.id);
@@ -58,7 +57,7 @@ These snippets use the `lakeview` client from the quick start. `videoId` is the 
 
 ### List videos
 
-A list method returns a `List`: loop over it, or call `toArray()` for every item at once. It reads every page for you.
+A list method returns a `List`: loop over it with `for await`. It reads every page for you.
 
 ```ts
 for await (const video of lakeview.videos.list()) {
@@ -77,12 +76,12 @@ console.log(withFiles.folder?.name, withFiles.renditions?.map((rendition) => ren
 
 ### Show upload progress
 
-`onProgress` is called after each part. Return `false` from it to pause the upload, and continue later with `uploads.resume()`.
+`uploads.start()` takes the file and its content type, and `onProgress` is called after each part.
 
 ```ts
 import { openFile } from '@withlakeview/sdk/node';
 
-const upload = await lakeview.uploads.start(await openFile('intro.mp4'), {
+const upload = await lakeview.uploads.start(await openFile('intro.mp4'), 'video/mp4', {
   onProgress: ({ bytesUploaded, totalBytes }) => {
     console.log(`${bytesUploaded} of ${totalBytes} bytes`);
   },
@@ -90,6 +89,20 @@ const upload = await lakeview.uploads.start(await openFile('intro.mp4'), {
 ```
 
 In a browser or a Worker, pass a `File` in place of `openFile()`.
+
+### Continue an upload that failed
+
+An upload runs to its end or throws. To be able to continue one, make the Upload Session yourself and keep its id. `uploads.resume()` sends only the parts Lakeview does not have yet, so call it again with the same id after a failure.
+
+```ts
+import { openFile } from '@withlakeview/sdk/node';
+
+const file = await openFile('intro.mp4');
+const session = await lakeview.uploads.createSession({ fileName: file.name, fileSize: file.size, contentType: 'video/mp4' });
+console.log('Keep this id:', session.id);
+const finished = await lakeview.uploads.resume(session.id, file);
+console.log(finished.video.id);
+```
 
 ### Handle an error
 
@@ -197,15 +210,16 @@ for (const object of manifest.objects) {
 
 ### Receive a webhook
 
-`verifiedWebhookBody()` reads a standard `Request` and returns the body only when the delivery is signed with your endpoint's secret.
+`verifyWebhook()` says whether a delivery is signed with your endpoint's secret. Give it the body exactly as it arrived, before any JSON parsing, and the two signature headers.
 
 ```ts
-import { verifiedWebhookBody } from '@withlakeview/sdk';
+import { verifyWebhook } from '@withlakeview/sdk';
 
 export default {
   async fetch(request: Request, env: { LAKEVIEW_WEBHOOK_SECRET: string }): Promise<Response> {
-    const body = await verifiedWebhookBody(request, env.LAKEVIEW_WEBHOOK_SECRET);
-    if (body === null) return new Response('Forbidden', { status: 403 });
+    const body = await request.text();
+    const signatures = { signature: request.headers.get('Signature'), timestampedSignature: request.headers.get('Lakeview-Signature') };
+    if (!(await verifyWebhook(body, signatures, env.LAKEVIEW_WEBHOOK_SECRET))) return new Response('Forbidden', { status: 403 });
 
     const delivery = JSON.parse(body) as { event: string };
     console.log(delivery.event);
@@ -216,18 +230,18 @@ export default {
 
 Lakeview signs each delivery twice, with the same secret:
 
-- `Lakeview-Signature` carries the time of sending and a signature over that time and the body. The SDK refuses it when the time is more than 5 minutes from your server's clock, earlier or later. So a delivery that someone captured stops passing 5 minutes after Lakeview sent it. Keep your server's clock right. `{ toleranceSeconds: 120 }` as the third argument sets another limit.
+- `Lakeview-Signature` carries the time of sending and a signature over that time and the body. The SDK refuses it when the time is more than 5 minutes from your server's clock, earlier or later. So a delivery that someone captured stops passing 5 minutes after Lakeview sent it. Keep your server's clock right. `{ toleranceSeconds: 120 }` as the fourth argument sets another limit.
 - `Signature` is a signature over the body alone. It carries no time, so it passes for ever.
 
 Lakeview sends `Lakeview-Signature` with every delivery. When present, that header alone decides whether the delivery passes. The SDK refuses a delivery without it by default because a delivery without a signed time could be a captured one sent again.
 
-If a proxy drops `Lakeview-Signature` or your test fixtures include only `Signature`, pass `{ requireTimestamp: false }` as the third argument to `verifiedWebhookBody()` or the fourth to `verifyWebhook()` until you fix the proxy or fixtures. This option will be removed in a later release.
+If a proxy drops `Lakeview-Signature` or your test fixtures include only `Signature`, pass `{ requireTimestamp: false }` as the fourth argument until you fix the proxy or fixtures. This option will be removed in a later release.
 
 Lakeview plans to stop sending the body-only `Signature` header. It will give notice first; no date is set.
 
 Inside the 5 minutes a captured delivery still passes, and Lakeview itself can deliver an event twice. So keep the `meta.event_id` of each event you handle, and ignore one you have seen.
 
-When your framework hands you the raw body another way, call `verifyWebhook(body, { signature, timestampedSignature }, secret)` with the values of the two headers. `verifyWebhookSignature(body, signature, secret)` checks the `Signature` header alone and gives no protection against a replay.
+`verifyWebhookSignature(body, signature, secret)` checks the `Signature` header alone and gives no protection against a replay.
 
 ### Everything else
 
@@ -265,7 +279,7 @@ Some answers hold a credential: a test account's token, a stream key, a webhook 
 | `timeoutMs` | How long one try of an API request may take. Defaults to 8000, to 30000 for a call that finalizes an upload or replaces a Video's Source, and to 300000 for a request that carries a file. A value you set holds for every request, so set at least 30000 if you upload. |
 | `sleep` | Used in place of a real wait between tries, for a test. |
 
-Each call also takes its own options as the last argument: `signal` to stop it, and `idempotencyKey` to repeat a write safely from another process. A call that takes parameters takes them before the options, so `videos.reprocess(videoId, undefined, { signal })` passes options and no parameters.
+Each call also takes its own options as the last argument: `signal` to stop it, and `idempotencyKey` to repeat a write safely from another process. The few writes Lakeview reads no key for, such as making a test account, ignore it, and an upload in parts takes none. A call that takes parameters takes them before the options, so `videos.reprocess(videoId, undefined, { signal })` passes options and no parameters.
 
 ### Testing your app
 
@@ -278,7 +292,7 @@ const lakeview = new Lakeview({
   token: 'test',
   fetch: async () => Response.json({ data: [], meta: { last_page: 1, total: 0 } }),
 });
-console.log(await lakeview.videos.list().toArray()); // []
+for await (const video of lakeview.videos.list()) console.log(video.id); // prints nothing: the list is empty
 ```
 
 ## For coding agents

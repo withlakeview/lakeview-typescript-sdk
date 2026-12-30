@@ -17,11 +17,4 @@ export class List<T> implements AsyncIterable<T> {
   [Symbol.asyncIterator](): AsyncGenerator<T, void, undefined> {
     return this.#read();
   }
-
-  /** Reads the list to its end and returns every item. */
-  async toArray(): Promise<T[]> {
-    const items: T[] = [];
-    for await (const item of this) items.push(item);
-    return items;
-  }
 }

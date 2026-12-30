@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fakeClient, json, videoResource } from './support/fake.ts';
+import { all, fakeClient, json, videoResource } from './support/fake.ts';
 
 test('a resource is read into camelCase, with the keys of a map left as they are', async () => {
   const { lakeview } = fakeClient([json({ data: videoResource('vid-1', { custom_fields: { partner_name: 'Acme' }, added_later: 1 }) })]);
@@ -56,7 +56,7 @@ test("the resource's own meta is read beside its attributes: a Video's actions, 
 
   assert.deepEqual((await lakeview.videos.get('vid-1')).availableActions, ['show_video', 'archive_video']);
   await assert.rejects(lakeview.videos.get('vid-1'), { kind: 'missing_field', field: 'available_actions', status: 200 });
-  const listed = await lakeview.folders.list().toArray();
+  const listed = await all(lakeview.folders.list());
   assert.equal(listed[0]!.videosCount, 12);
   // A Folder from a write carries no count.
   assert.equal('videosCount' in (await lakeview.folders.create({ name: 'Webinars' })), false);

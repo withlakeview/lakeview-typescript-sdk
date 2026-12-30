@@ -23,7 +23,7 @@ export async function openFile(path: string): Promise<UploadSource> {
   return {
     name: basename(path),
     size,
-    // Opened for each read, so nothing stays open between parts or after a paused upload.
+    // Opened for each read, so nothing stays open between parts or after an upload that failed.
     async slice(start, end) {
       const file = await open(path, 'r');
       try {

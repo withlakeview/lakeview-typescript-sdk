@@ -72,8 +72,10 @@ export class ResourceBase {
   }
 
   /** For a write that answers with many resources: sent once, when it is called. */
-  protected sendMany<T extends { id: string }>(spec: OperationSpec, ids: string[], params: Params, options?: RequestOptions): Promise<T[]> {
-    return this.sendList<T>(spec, ids, params, options).toArray();
+  protected async sendMany<T extends { id: string }>(spec: OperationSpec, ids: string[], params: Params, options?: RequestOptions): Promise<T[]> {
+    const items: T[] = [];
+    for await (const item of this.sendList<T>(spec, ids, params, options)) items.push(item);
+    return items;
   }
 
   /**

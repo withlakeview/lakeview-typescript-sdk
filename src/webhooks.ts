@@ -1,9 +1,6 @@
 const encoder = new TextEncoder();
 
-/** The header that carries the time of sending and a signature over that time and the body. */
-const TIMESTAMPED_SIGNATURE_HEADER = 'Lakeview-Signature';
-
-/** How a delivery is checked by `verifyWebhook()` and `verifiedWebhookBody()`. */
+/** How a delivery is checked by `verifyWebhook()`. */
 export interface WebhookCheckOptions {
   /** How many seconds the time in `Lakeview-Signature` may differ from the clock, earlier or later. Defaults to 300. */
   toleranceSeconds?: number;
@@ -33,8 +30,7 @@ export interface WebhookSignatures {
  * JSON parsing.
  *
  * This check knows nothing of time, so it gives no protection against a
- * replay: a captured delivery passes it for ever. Use `verifyWebhook()` or
- * `verifiedWebhookBody()`, which also read the `Lakeview-Signature` header.
+ * replay: a captured delivery passes it for ever. Use `verifyWebhook()`, which also reads the `Lakeview-Signature` header.
  *
  * Pass two secrets while you rotate one.
  */
@@ -125,16 +121,4 @@ function sameText(expected: string, given: string): boolean {
     difference |= expected.charCodeAt(index) ^ given.charCodeAt(index % (given.length || 1));
   }
   return difference === 0;
-}
-
-/**
- * Reads a webhook request and returns its raw body when `verifyWebhook()`
- * passes it, or null when it does not. A request without `Lakeview-Signature`
- * is refused unless `requireTimestamp` is false.
- * Answer 403 on null and parse the body as JSON otherwise.
- */
-export async function verifiedWebhookBody(request: Request, secrets: string | readonly string[], options: WebhookCheckOptions = {}): Promise<string | null> {
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  const signatures = { signature: request.headers.get('Signature'), timestampedSignature: request.headers.get(TIMESTAMPED_SIGNATURE_HEADER) };
-  return (await verifyWebhook(bytes, signatures, secrets, options)) ? new TextDecoder().decode(bytes) : null;
 }

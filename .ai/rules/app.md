@@ -7,7 +7,7 @@ paths:
 
 ## One rule, one place
 
-A wire rule, a mapping or a default is written once, and every other site calls it. An error code maps to its category in one table; a clamp is one constant; every API request goes through `Http.send` and every storage request through `Http.putPart`.
+A wire rule, a mapping or a default is written once, and every other site calls it. The error codes are one generated list; a clamp is one constant; every API request goes through `Http.send` and every storage request through `Http.putPart`.
 
 ## Generated code stays generated
 
@@ -16,6 +16,10 @@ A model type, a wire shape or a plain operation method comes from `scripts/gener
 ## Code earns its place
 
 Every class, function and option has a reader and owns behaviour its caller couldn't write in a line. Inline a wrapper that only passes through and a helper that serves one call site.
+
+## Nothing beside the core
+
+The SDK is one generated method per operation, the upload in parts, the webhook checks, and what connects and reads a list. It exports no API address, has no helper that reads a framework's or a runtime's request object, no second way to read a list, and no table the spec already holds: no error category per code, no content type per file ending. `conformance/README.md` lists these rules for every Lakeview SDK under "One rule in every SDK".
 
 ## Delete what nothing reads
 

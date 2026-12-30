@@ -30,6 +30,13 @@ export function fakeClient(answers: Answer[], options: ClientOptions = {}) {
   return { lakeview, sent, slept };
 }
 
+/** Every item of a list, read to its end. */
+export async function all<T>(list: AsyncIterable<T>): Promise<T[]> {
+  const items: T[] = [];
+  for await (const item of list) items.push(item);
+  return items;
+}
+
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers });
 

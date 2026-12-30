@@ -7,11 +7,11 @@ paths:
 
 ## The hub's cases come first
 
-Behaviour every Lakeview SDK shares is a conformance case in the hub, not a test here. A test here covers what a case cannot show (the token staying out of errors, a download leaving no partial file) or what only this SDK has (camelCase models, the Node entry point).
+Behaviour every Lakeview SDK shares is a conformance case in the hub, not a test here. A test here covers what a case cannot show (the token staying out of errors, a credential staying out of what is printed) or what only this SDK has (camelCase models, the Node entry point).
 
 ## Test our rules, not the runtime's
 
-A test covers behaviour the SDK owns: the request it sends, how it reads an answer, which error a failure becomes, how polling and retries pace themselves. `fetch`, streams and the type checker get no test.
+A test covers behaviour the SDK owns: the request it sends, how it reads an answer, which error a failure becomes, how retries pace themselves. `fetch`, streams and the type checker get no test.
 
 ## One behaviour, one test
 

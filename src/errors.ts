@@ -1,3 +1,5 @@
+import { API_ERROR_CODES, type ApiErrorCode } from './generated/codes.ts';
+
 /** One entry of an error answer. A failed validation sends one for each field that was refused. */
 export interface ApiErrorEntry {
   code: string | null;
@@ -9,43 +11,7 @@ export interface ApiErrorEntry {
   parameter: string | null;
 }
 
-/** The error codes the API documents, each with the category an error has when its body names none. */
-const CATEGORY_BY_CODE = {
-  validation_failed: 'invalid_request',
-  resource_not_found: 'invalid_request',
-  method_not_allowed: 'invalid_request',
-  idempotency_key_reused: 'invalid_request',
-  idempotency_conflict_in_flight: 'invalid_request',
-  live_stream_state_conflict: 'invalid_request',
-  live_event_not_live: 'invalid_request',
-  event_file_wrong_type: 'invalid_request',
-  event_file_too_large: 'invalid_request',
-  event_file_limit_reached: 'invalid_request',
-  event_file_infected: 'invalid_request',
-  conflict: 'invalid_request',
-  request_rejected: 'invalid_request',
-  forbidden: 'authorization',
-  missing_ability: 'authorization',
-  team_blocked: 'authorization',
-  unauthenticated: 'authentication',
-  rate_limited: 'rate_limit',
-  storage_quota_exceeded: 'quota',
-  feature_not_on_plan: 'quota',
-  allowance_exceeded: 'quota',
-  overage_budget_exceeded: 'quota',
-  overage_limit_reached: 'quota',
-  live_allowance_exhausted: 'quota',
-  live_concurrency_limit_reached: 'quota',
-  provider_budget_exhausted: 'provider',
-  live_capacity_unavailable: 'provider',
-  live_bridge_dispatch_failed: 'provider',
-  upload_size_unverified: 'server',
-  event_file_check_unavailable: 'server',
-  service_unavailable: 'server',
-  server_error: 'server',
-} as const;
-
-export type ApiErrorCode = keyof typeof CATEGORY_BY_CODE;
+export type { ApiErrorCode };
 
 /**
  * What an error is. An error answer from the API has the server's error code
@@ -96,6 +62,7 @@ export class LakeviewError extends Error implements ErrorFields {
   readonly code: string;
   /** The HTTP status of the answer; null when there was none. */
   readonly status: number | null;
+  /** The server's `meta.category`, which every error answer of the API has; null when the answer did not come from the API. */
   readonly category: string | null;
   readonly title: string | null;
   readonly detail: string | null;
@@ -136,7 +103,7 @@ export class LakeviewError extends Error implements ErrorFields {
     const first = Array.isArray(errors) && isObject(errors[0]) ? errors[0] : {};
     const meta = isObject(first.meta) ? first.meta : {};
     const code = stringOrNull(first.code);
-    const known = code !== null && Object.hasOwn(CATEGORY_BY_CODE, code);
+    const known = code !== null && (API_ERROR_CODES as readonly string[]).includes(code);
     const title = stringOrNull(first.title);
     const detail = stringOrNull(first.detail);
     const seconds = numberOrNull(meta.retry_after_seconds) ?? numberOrNull(retryAfterHeader);
@@ -144,7 +111,7 @@ export class LakeviewError extends Error implements ErrorFields {
     return new LakeviewError(known ? (code as ApiErrorCode) : 'unknown', detail ?? title ?? `The API answered ${status}${code ? ` (${code})` : ''}.`, {
       code: code ?? '',
       status,
-      category: stringOrNull(meta.category) ?? (known ? CATEGORY_BY_CODE[code as ApiErrorCode] : null),
+      category: stringOrNull(meta.category),
       title,
       detail,
       remediation: stringOrNull(meta.remediation),

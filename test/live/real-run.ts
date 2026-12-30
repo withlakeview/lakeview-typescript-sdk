@@ -8,6 +8,7 @@
 // The key is never printed. Not part of `npm test`: it needs a server.
 import { Lakeview, LakeviewError } from '../../src/index.ts';
 import { openFile } from '../../src/node.ts';
+import { all } from '../support/fake.ts';
 
 const baseUrl = process.env.LAKEVIEW_BASE_URL;
 const path = process.argv[2];
@@ -50,15 +51,15 @@ const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 
 const upload = await step(
   'uploads.start',
-  async () => lakeview.uploads.start(await openFile(path)),
-  (result) => `session ${result.session.id} (${result.session.totalParts} parts), video ${result.video?.id}, complete ${result.complete}`,
+  async () => lakeview.uploads.start(await openFile(path), 'video/mp4'),
+  (result) => `session ${result.session.id} (${result.session.totalParts} parts), video ${result.video.id}`,
 );
 const videoId = upload?.video?.id;
 if (videoId) {
   await step('videos.get', () => lakeview.videos.get(videoId), (video) => `"${video.title}" status ${video.status}, ${video.fileSize} bytes`);
   await step('videos.update', () => lakeview.videos.update(videoId, { title: 'SDK real run', tags: ['sdk-real-run'] }), (video) => `title "${video.title}", tags ${video.tags.join(',')}`);
-  await step('videos.list', () => lakeview.videos.list().toArray(), (videos) => `${videos.length} videos, ours listed: ${videos.some((video) => video.id === videoId)}`);
-  await step('stats.dailyRows', () => lakeview.stats.dailyRows({ from: yesterday, to: yesterday }).toArray(), (rows) => `${rows.length} rows`);
+  await step('videos.list', () => all(lakeview.videos.list()), (videos) => `${videos.length} videos, ours listed: ${videos.some((video) => video.id === videoId)}`);
+  await step('stats.dailyRows', () => all(lakeview.stats.dailyRows({ from: yesterday, to: yesterday })), (rows) => `${rows.length} rows`);
   // A Video cannot be reprocessed while its first processing is still running.
   await step(
     'processing to end',
@@ -105,7 +106,7 @@ if (event) {
   );
   if (registration) {
     await step('liveEvents.getRegistration', () => lakeview.liveEvents.getRegistration(event.id, registration.id), (read) => `${read.email}, attended ${read.attended}`);
-    await step('liveEvents.registrations', () => lakeview.liveEvents.registrations(event.id).toArray(), (people) => `${people.length} registered, ours listed: ${people.some((person) => person.id === registration.id)}`);
+    await step('liveEvents.registrations', () => all(lakeview.liveEvents.registrations(event.id)), (people) => `${people.length} registered, ours listed: ${people.some((person) => person.id === registration.id)}`);
   }
   await step('liveEvents.cancel', () => lakeview.liveEvents.cancel(event.id), (cancelled) => `event ${cancelled.id} ${cancelled.state}`);
 }
