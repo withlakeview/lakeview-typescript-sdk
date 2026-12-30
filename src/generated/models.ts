@@ -915,8 +915,11 @@ export interface ExportManifest {
   }[];
   /** Videos for which Engine refused requested files on this read. Empty when no files were skipped. */
   skipped: {
+    /** The id of the Video. */
     videoId: string;
+    /** The title of the Video. */
     title: string;
+    /** Why Engine refused the files: the Video is archived, so its renditions are not exported (`video_archived`), has no processed version (`no_edition`) or is deleted (`video_deleted`). */
     reason: "video_archived" | "no_edition" | "video_deleted";
   }[];
 }
@@ -1014,8 +1017,11 @@ export interface ExportOperation {
     }[];
     /** Videos for which Engine refused requested files on this read. Empty when no files were skipped. */
     skipped: {
+      /** The id of the Video. */
       videoId: string;
+      /** The title of the Video. */
       title: string;
+      /** Why Engine refused the files: the Video is archived, so its renditions are not exported (`video_archived`), has no processed version (`no_edition`) or is deleted (`video_deleted`). */
       reason: "video_archived" | "no_edition" | "video_deleted";
     }[];
   } | null;
