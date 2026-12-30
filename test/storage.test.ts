@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { LakeviewError } from '../src/index.ts';
 import { openFile } from '../src/node.ts';
-import { fakeClient, json, videoResource } from './support/fake.ts';
+import { apiError, fakeClient, json, videoResource } from './support/fake.ts';
 
 let folder: string;
 beforeEach(async () => {
@@ -44,6 +44,36 @@ test("a storage error never shows the presigned URL's query string", async () =>
     assert.ok(error.message.includes('https://storage.example.test/a/source.mp4'));
     assert.ok(!`${error.stack} ${JSON.stringify(error)} ${String(error.cause)}`.includes('very-secret-signature'));
   }
+});
+
+test('a failed start gives the caller the Upload Session id to resume', async () => {
+  const { lakeview } = fakeClient([
+    json({ data: session('u-7', 'video', 3, ONE_PART) }, 201),
+    new Response(null, { status: 403 }),
+  ]);
+  const error = await lakeview.uploads.start(new File(['abc'], 'clip.mp4'), 'video/mp4').catch((thrown: unknown) => thrown);
+  assert.ok(error instanceof LakeviewError);
+  assert.equal(error.kind, 'storage');
+  assert.equal(error.uploadSessionId, 'u-7');
+});
+
+test('start keeps the Upload Session id when the finalize answer lacks a Video field', async () => {
+  const { lakeview } = fakeClient([
+    json({ data: session('u-8', 'video', 3, ONE_PART) }, 201),
+    new Response(null, { headers: { ETag: '"e1"' } }),
+    json({ data: videoResource('vid-1', { search_listing: undefined }) }, 201),
+  ]);
+  await assert.rejects(lakeview.uploads.start(new File(['abc'], 'clip.mp4'), 'video/mp4'), {
+    kind: 'missing_field', field: 'search_listing', uploadSessionId: 'u-8',
+  });
+});
+
+test('start has no Upload Session id when createSession fails', async () => {
+  const { lakeview } = fakeClient([apiError(422, 'validation_failed')]);
+  const error = await lakeview.uploads.start(new File(['abc'], 'clip.mp4'), 'video/mp4').catch((thrown: unknown) => thrown);
+  assert.ok(error instanceof LakeviewError);
+  assert.equal(error.kind, 'validation_failed');
+  assert.equal(error.uploadSessionId, undefined);
 });
 
 test('an audio track goes up in parts and is finished with its duration', async () => {

@@ -4,22 +4,31 @@ All notable changes to this package are listed here. Releases follow [Semantic V
 
 ## [0.8.0] - 2026-12-30
 
+0.8.0 needs a Lakeview that sends a Video's `search_listing` and `search_markup`, and `skipped` in an Export Manifest (see 0.7.0). Against a Lakeview without them, calls that return a Video or an Export Manifest fail with `missing_field`, and a write may still have taken effect. If you use any of the calls below, stay on 0.6.0 until Lakeview sends all three fields.
+
+- `exports.manifestForVideo()` or `exports.get()` for a finished Export.
+- `videos.get()`, `videos.list()` with a nonempty page, `videos.create()`, `videos.update()`, `videos.archive()`, `videos.moveToFolder()`, `videos.retranscribe()` or `videos.transcribeAnyway()`.
+- `uploads.start()`, `uploads.resume()` or `uploads.finalize()`.
+- `folders.get()` when you include Videos, or `operations.get()`, `operations.cancel()`, `videos.replaceSource()`, `videos.reprocess()` or `videos.retryFailed()` when you include a Video as the Operation's subject.
+
 The SDK is cut back to the calls of the API, the upload in parts and the webhook checks. Seven things your code may use are changed or gone; each line that starts with "Breaking" says what to write instead.
 
 - Breaking: `uploads.start()` takes the content type as its second argument: `uploads.start(file, 'video/mp4', options)`. The SDK no longer reads it from the file ending, and the `contentType` option and the `StartUploadOptions` type are gone. Lakeview says which types it takes; the argument's type lists them.
 - Breaking: `audioTracks.upload()` takes the content type as its third argument: `audioTracks.upload(videoId, file, 'audio/mpeg', durationSeconds)`. A file ending the SDK did not know is no longer refused before anything is sent.
 - Breaking: an upload cannot be paused. What `onProgress` returns is ignored, and `UploadResult` is `{ session, video }`: `complete` is gone and `video` is never `null`. Stop an upload with `signal`.
-- Breaking: the `onSession` option is gone. To be able to continue an upload after a failure, make the Upload Session with `uploads.createSession({ fileName, fileSize, contentType })`, keep its id, and send the file with `uploads.resume(id, file)`. Call `resume()` again with the same id after a failure.
+- Breaking: the `onSession` option is gone. To get the id before sending the file, make the Upload Session with `uploads.createSession({ fileName, fileSize, contentType })`, keep its id, and send the file with `uploads.resume(id, file)`. Call `resume()` again with the same id while the session is `uploading`.
 - Breaking: `List.toArray()` is gone. Loop over a list with `for await`, or call `Array.fromAsync(list)`.
 - Breaking: `verifiedWebhookBody()` is gone. Read the body yourself and call `verifyWebhook(body, { signature, timestampedSignature }, secret)` with the values of the `Signature` and `Lakeview-Signature` headers.
 - Breaking: `DEFAULT_BASE_URL` is no longer exported. A client without `baseUrl` still uses `https://withlakeview.com/api/v1`.
 - An error's `category` is the `meta.category` of the answer, which the API sends with every error. For an error answer without it, `category` is now `null`; the SDK no longer fills in a category of its own for the code.
 - The error codes in `ApiErrorCode` are written from the API spec when the SDK is built, so a code the API adds becomes a kind of its own with the next release.
 - A Video has `searchListing`, the switch that lets search engines list it, and `searchMarkup`, the schema.org `VideoObject` and the key moments a page that embeds the Video prints, or `null` while the Video is not listed. `videos.update()` takes `searchListing`; only the owner or an admin may send it. `searchMarkup.videoObject` keeps the API's schema.org keys, so `JSON.stringify()` of it is the JSON-LD to print.
+- Writes and calls to `exports.manifestForVideo()` and `exports.get()` have 30 seconds per try by default. Other GETs still have 8 seconds and requests carrying a file still have 300 seconds.
+- If `uploads.start()` throws a `LakeviewError` after creating the Upload Session, check its status with `uploads.get(error.uploadSessionId)`. The Video may already exist.
 
 ## [0.7.0] - 2026-12-30
 
-The videos an Export skipped, and the error kind for the Overage limit. Nothing needs a change in your code.
+The videos an Export skipped, and the error kind for the Overage limit. Exports need a Lakeview that sends `skipped`, which was not yet live when 0.7.0 came out: against an older Lakeview, `exports.manifestForVideo()`, and `exports.get()` of a finished Export, fail with `missing_field` for `skipped`. Stay on 0.6.0 for exports until Lakeview sends it. Nothing else needs a change in your code.
 
 - An Export Manifest has `skipped`: each video whose requested files were refused on this read, with its `videoId`, `title` and `reason` (`video_archived`, `no_edition` or `video_deleted`), each with a doc comment.
 - An error answer can have the kind `overage_limit_reached` (402, category `quota`): the action would pass the most Overage the plan allows in a billing period. Lakeview support can raise that limit, or it resets with the next period.

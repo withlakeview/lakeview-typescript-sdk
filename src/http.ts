@@ -12,9 +12,9 @@ export interface ClientOptions {
   /** Used in place of the runtime's own `fetch`, for a proxy or a test. */
   fetch?: typeof globalThis.fetch;
   /**
-   * Milliseconds one try of an API request may take before it counts as unanswered. Defaults to 8000, to 30000 for a
-   * call that finalizes an upload or replaces a Video's Source, and to 300000 for a request that carries a file. A value
-   * you set holds for every request. Set at least 30000 if you upload: Lakeview can take 25 seconds to finalize a large file.
+   * Milliseconds per API request attempt. Defaults to 8000 for ordinary GETs, 30000 for writes
+   * and export GETs, and 300000 for requests carrying a file. A value you set applies to every API request.
+   * Set at least 30000 if you upload. Lakeview can take 25 seconds to finalize a large file.
    */
   timeoutMs?: number;
   /** Used in place of a real wait between tries. For tests. */
@@ -67,8 +67,8 @@ const API_RETRY_BASE_MS = 250;
 const API_TIMEOUT_MS = 8_000;
 /** The same for a request with a form body: its file has to travel, and Lakeview may check it before it answers. */
 const API_FILE_TIMEOUT_MS = 300_000;
-/** The same for a call that finishes an upload: Lakeview answers it when storage has put the parts together, which it waits up to 25 seconds for. */
-const API_FINISH_TIMEOUT_MS = 30_000;
+/** Lakeview can wait 15 seconds to book a meeting bot and 25 seconds to list export files or join upload parts. */
+const API_LONG_TIMEOUT_MS = 30_000;
 
 const STORAGE_TRIES = 3;
 const STORAGE_RETRY_BASE_MS = 100;
@@ -96,8 +96,10 @@ function withoutQuery(url: string): string {
 
 function defaultTimeoutMs(request: ApiRequest): number {
   if (request.form) return API_FILE_TIMEOUT_MS;
-  const finishesUpload = request.method === 'POST' && /\/(finalize|replace-source)$/.test(request.path);
-  return finishesUpload ? API_FINISH_TIMEOUT_MS : API_TIMEOUT_MS;
+  if (request.method !== 'GET' || request.path.endsWith('/export') || request.path.startsWith('/exports/')) {
+    return API_LONG_TIMEOUT_MS;
+  }
+  return API_TIMEOUT_MS;
 }
 
 export class Http {

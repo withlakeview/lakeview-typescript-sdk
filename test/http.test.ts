@@ -58,13 +58,24 @@ test('without a token no Authorization header is sent', async () => {
   assert.equal(sent[0]!.url.pathname, '/api/v1/test-accounts');
 });
 
-test('a wait the server asked for gets a random extra of under one second', async () => {
-  const { lakeview, slept } = fakeClient([apiError(429, 'rate_limited', { 'Retry-After': '2' }), json({ data: videoResource('vid-1') })]);
-  await lakeview.videos.get('vid-1');
+test('a 429 with Retry-After 45 waits 45 seconds plus under a second of jitter before retrying', async () => {
+  const { lakeview, slept } = fakeClient([apiError(429, 'rate_limited', { 'Retry-After': '45' }), json({ data: videoResource('vid-1') })]);
+  assert.equal((await lakeview.videos.get('vid-1')).id, 'vid-1');
   assert.equal(slept[0], 250);
-  assert.ok(slept[1]! >= 2000 && slept[1]! < 3000, `slept ${slept[1]}`);
+  assert.ok(slept[1]! >= 45_000 && slept[1]! < 46_000, `slept ${slept[1]}`);
   assert.equal(slept.length, 2);
 });
+
+for (const seconds of [1000, 9_000_000_000]) {
+  test(`a retry_after_seconds of ${seconds} is capped at 300 seconds before jitter`, async () => {
+    const failure = json({ errors: [{ code: 'rate_limited', meta: { retryable: true, retry_after_seconds: seconds } }] }, 429);
+    const { lakeview, slept } = fakeClient([failure, json({ data: videoResource('vid-1') })]);
+    assert.equal((await lakeview.videos.get('vid-1')).id, 'vid-1');
+    assert.equal(slept[0], 250);
+    assert.ok(slept[1]! >= 300_000 && slept[1]! < 301_000, `slept ${slept[1]}`);
+    assert.equal(slept.length, 2);
+  });
+}
 
 test('an API request that takes longer than the time limit counts as unanswered', async () => {
   let tries = 0;
@@ -111,7 +122,18 @@ function slowClient(t: TestContext, options: ClientOptions = {}) {
 
 const FINALIZE = { parts: [{ partNumber: 1, etag: '"a"' }] };
 
-test('a call that finishes an upload waits for an answer that takes 26 seconds, and any other call does not', async (t) => {
+test('writes and export reads get 30 seconds per try and ordinary reads get 8', async (t) => {
+  const limits = t.mock.method(AbortSignal, 'timeout');
+  const missing = () => json({ errors: [{ code: 'not_found' }] }, 404);
+  const { lakeview } = fakeClient([missing(), missing(), missing(), missing()]);
+  await assert.rejects(lakeview.videos.archive('vid-1'), { status: 404 });
+  await assert.rejects(lakeview.exports.manifestForVideo('vid-1', { tiers: ['renditions', 'assets'] }), { status: 404 });
+  await assert.rejects(lakeview.exports.get('export-1'), { status: 404 });
+  await assert.rejects(lakeview.videos.get('vid-1'), { status: 404 });
+  assert.deepEqual(limits.mock.calls.map((call) => call.arguments[0]), [30_000, 30_000, 30_000, 8_000]);
+});
+
+test('a call that finishes an upload waits 26 seconds for an answer and a Video read times out', async (t) => {
   const { lakeview, tries } = slowClient(t);
   assert.equal((await lakeview.uploads.finalize('u-1', FINALIZE)).id, 'vid-1');
   // The answer is a Video, so the next two cannot read it. That it arrived on the first try is the point.

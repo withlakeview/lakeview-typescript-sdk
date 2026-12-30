@@ -92,7 +92,12 @@ In a browser or a Worker, pass a `File` in place of `openFile()`.
 
 ### Continue an upload that failed
 
-An upload runs to its end or throws. To be able to continue one, make the Upload Session yourself and keep its id. `uploads.resume()` sends only the parts Lakeview does not have yet, so call it again with the same id after a failure.
+If `uploads.start()` throws a `LakeviewError` after creating the Upload Session, the id is in `error.uploadSessionId`. If finalizing the upload timed out or the SDK could not read the answer, the Video may already exist. Check the session with `await lakeview.uploads.get(id)` first.
+
+- If `session.status` is `completed`, use `session.videoId`. Lakeview rejects `resume()` on a completed session with HTTP 409 (`conflict`).
+- If `session.status` is `uploading`, call `lakeview.uploads.resume(id, file)`. It sends only the parts Lakeview still needs.
+
+You can also create the Upload Session yourself and keep its id before sending the file.
 
 ```ts
 import { openFile } from '@withlakeview/sdk/node';
@@ -276,7 +281,7 @@ Some answers hold a credential: a test account's token, a stream key, a webhook 
 | `token` | Your API token. Without it the API answers 401. |
 | `baseUrl` | The API address, version included. Defaults to `https://withlakeview.com/api/v1`. |
 | `fetch` | Used in place of the runtime's own `fetch`, for a proxy or a test. |
-| `timeoutMs` | How long one try of an API request may take. Defaults to 8000, to 30000 for a call that finalizes an upload or replaces a Video's Source, and to 300000 for a request that carries a file. A value you set holds for every request, so set at least 30000 if you upload. |
+| `timeoutMs` | How long one try of an API request may take. Defaults to 8000 for ordinary GETs, 30000 for writes and export GETs, and 300000 for requests carrying a file. A value you set holds for every API request, so set at least 30000 if you upload. |
 | `sleep` | Used in place of a real wait between tries, for a test. |
 
 Each call also takes its own options as the last argument: `signal` to stop it, and `idempotencyKey` to repeat a write safely from another process. The few writes Lakeview reads no key for, such as making a test account, ignore it, and an upload in parts takes none. A call that takes parameters takes them before the options, so `videos.reprocess(videoId, undefined, { signal })` passes options and no parameters.
