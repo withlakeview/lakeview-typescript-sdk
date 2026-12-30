@@ -64,7 +64,12 @@ if command -v wrangler >/dev/null; then
       const result = JSON.parse(require("fs").readFileSync(0, "utf8"));
       for (const [id, problems] of Object.entries(result.failures)) console.error(`${id}\n  ${problems.join("\n  ")}`);
       console.log(`conformance: ${result.ran - result.failed} of ${result.ran} cases passed (${result.cases - result.ran} of ${result.cases} need a file system)`);
-      process.exit(result.failed > 0 || result.ran < 168 ? 1 : 0);
+      const fs = require("fs");
+      const onDisk = fs.readdirSync("conformance/cases").filter((name) => name.endsWith(".json"))
+        .reduce((count, name) => count + JSON.parse(fs.readFileSync(`conformance/cases/${name}`, "utf8")).length, 0);
+      // The worker imports each case file by name. One left out, or a case skipped beside the one that needs a missing file, fails here.
+      if (result.cases !== onDisk || result.ran !== onDisk - 1) console.error(`the worker ran ${result.ran} of the ${onDisk} cases in conformance/cases; all but one must run`);
+      process.exit(result.failed > 0 || result.cases !== onDisk || result.ran !== onDisk - 1 ? 1 : 0);
     ' || failed=1
   fi
   rm -f "$log"

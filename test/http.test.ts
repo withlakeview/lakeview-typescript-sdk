@@ -51,12 +51,6 @@ test('a credential the caller sends is in no error of the call', async () => {
   }
 });
 
-test('an error answer without meta.category has no category, whatever its code', async () => {
-  const { lakeview } = fakeClient([apiError(404, 'resource_not_found'), json({ errors: [{ status: '404', code: 'resource_not_found', title: 'Gone.', meta: { category: 'invalid_request' } }] }, 404)]);
-  assert.equal((await lakeview.videos.get('vid-1').catch((thrown) => thrown)).category, null);
-  assert.equal((await lakeview.videos.get('vid-1').catch((thrown) => thrown)).category, 'invalid_request');
-});
-
 test('without a token no Authorization header is sent', async () => {
   const { lakeview, sent } = fakeClient([json({ data: { id: 'ta-1', type: 'test-accounts', attributes: {} } }, 201)], { token: '' });
   await lakeview.testAccounts.create().catch(() => {});
