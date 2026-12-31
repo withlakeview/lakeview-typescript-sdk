@@ -2,7 +2,7 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.8.1] - 2026-12-31
 
 - Pass `replaceVideoId` to `uploads.createSession()` to replace a Video's Source. The Upload Session's `purpose` is `replace_source`. Only the change in size counts against the storage Quota.
 - An Export Manifest can list `trim_pending` as the reason it skipped a Video. Read the export again once the cut plays.
