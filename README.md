@@ -97,7 +97,7 @@ If `uploads.start()` throws a `LakeviewError` after creating the Upload Session,
 - If `session.status` is `completed`, use `session.videoId`. Lakeview rejects `resume()` on a completed session with HTTP 409 (`conflict`).
 - If `session.status` is `uploading`, call `lakeview.uploads.resume(id, file)`. It sends only the parts Lakeview still needs.
 
-You can also create the Upload Session yourself and keep its id before sending the file.
+You can also create the Upload Session yourself and keep its id before sending the file. To replace an existing Video's Source, add `replaceVideoId: videoId` to the `uploads.createSession()` arguments below.
 
 ```ts
 import { openFile } from '@withlakeview/sdk/node';
@@ -212,6 +212,8 @@ for (const object of manifest.objects) {
   console.log(object.key, object.kind, file.headers.get('content-length'));
 }
 ```
+
+If a Video in `manifest.skipped` has the reason `trim_pending`, read the export again once the Video's cut plays.
 
 ### Receive a webhook
 
