@@ -1,4 +1,11 @@
-# The checks run on GitHub, on each pull request (.github/workflows/ci.yml), and none on a push.
+# The checks run on GitHub, on each pull request (.github/workflows/ci.yml). A push checks
+# only, because GitHub cannot read the private hub, that the hub's copies match the hub's
+# main. `files:` makes it run on every push, also one of a tag.
+pre-push:
+  commands:
+    hub:
+      files: git ls-files package.json
+      run: test -n "{files}" && bash scripts/check-hub.sh
 commit-msg:
   commands:
     conventional:
