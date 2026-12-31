@@ -564,9 +564,9 @@ export interface CreateScreeningParams {
  * Starts a multipart upload of a video file. The dashboard accepts the same body and applies
  * the same plan limits.
  *
- * `declared_frame_rate` and `declared_duration_seconds` are what your client read from the
- * file. They let a file that is clearly over your plan's limits be refused before you upload
- * it. They never approve a file: Lakeview checks the real values after the upload.
+ * Lakeview ignores `declared_frame_rate`. A faster video is processed at your plan's frame
+ * rate. Lakeview can refuse an upload early if `declared_duration_seconds` exceeds your
+ * plan's duration limit.
  *
  * If your Team stops at its processing allowance, Lakeview reserves the declared length plus
  * a margin. A longer file fails processing. Without a declaration, the upload reserves nothing.
@@ -585,9 +585,8 @@ export interface CreateUploadSessionParams {
   /** The file's MIME type. */
   contentType: VideoMimeType;
   /**
-   * The frame rate your client read from the file. Optional. It is used only to refuse a
-   * file that is clearly over your Plan's limits before you upload it, and never approves a
-   * file. Zero counts as not sent.
+   * Optional. Lakeview accepts this number for compatibility and ignores it.
+   * A frame rate above your plan's limit does not prevent an upload.
    */
   declaredFrameRate?: number | null;
   /**
@@ -600,6 +599,8 @@ export interface CreateUploadSessionParams {
   declaredDurationSeconds?: number | null;
   /** The SHA-256 of the file, as 64 lowercase hex characters. Optional. The Video keeps it. */
   contentHash?: string | null;
+  /** The Video whose Source this upload will replace. Only the change in size counts against the storage Quota. */
+  replaceVideoId?: string | null;
 }
 
 /**
@@ -914,14 +915,14 @@ export interface ExportManifest {
     /** A presigned URL to download the file from. It stops working after `export.expires_in_seconds`. */
     url: string;
   }[];
-  /** Videos for which Engine refused requested files on this read. Empty when no files were skipped. */
+  /** Videos with requested files skipped on this read. Empty when no files were skipped. */
   skipped: {
     /** The id of the Video. */
     videoId: string;
     /** The title of the Video. */
     title: string;
-    /** Why Engine refused the files: the Video is archived, so its renditions are not exported (`video_archived`), has no processed version (`no_edition`) or is deleted (`video_deleted`). */
-    reason: "video_archived" | "no_edition" | "video_deleted";
+    /** An archived Video has no Renditions (`video_archived`). A Video can also have no processed version (`no_edition`) or be deleted (`video_deleted`). For `trim_pending`, read the export again once the cut plays. */
+    reason: "video_archived" | "no_edition" | "video_deleted" | "trim_pending";
   }[];
 }
 
@@ -964,8 +965,8 @@ export interface ExportOperation {
     class: "rejected" | null;
     /**
      * Why it was turned down: `too_many_objects` when the library holds more files
-     * than one export may list. Export per Video, or in smaller batches. Null when it
-     * failed for an unexpected reason.
+     * than one export may list. Export without `renditions`, or export each Video
+     * by itself. Null when it failed for an unexpected reason.
      */
     reason: "too_many_objects" | null;
   } | null;
@@ -1016,14 +1017,14 @@ export interface ExportOperation {
       /** A presigned URL to download the file from. It stops working after `export.expires_in_seconds`. */
       url: string;
     }[];
-    /** Videos for which Engine refused requested files on this read. Empty when no files were skipped. */
+    /** Videos with requested files skipped on this read. Empty when no files were skipped. */
     skipped: {
       /** The id of the Video. */
       videoId: string;
       /** The title of the Video. */
       title: string;
-      /** Why Engine refused the files: the Video is archived, so its renditions are not exported (`video_archived`), has no processed version (`no_edition`) or is deleted (`video_deleted`). */
-      reason: "video_archived" | "no_edition" | "video_deleted";
+      /** An archived Video has no Renditions (`video_archived`). A Video can also have no processed version (`no_edition`) or be deleted (`video_deleted`). For `trim_pending`, read the export again once the cut plays. */
+      reason: "video_archived" | "no_edition" | "video_deleted" | "trim_pending";
     }[];
   } | null;
 }
@@ -3077,11 +3078,11 @@ export interface UploadSession {
    */
   videoId: string | null;
   /**
-   * `video` for a new Video, or `audio_track` for an extra Audio Track on an existing
-   * one.
+   * `video` for a new Video, `replace_source` for a new Source on an existing Video,
+   * or `audio_track` for an extra Audio Track.
    */
-  purpose: "video" | "audio_track";
-  /** The existing Video an `audio_track` upload adds to. Null for a `video` upload. */
+  purpose: "video" | "replace_source" | "audio_track";
+  /** The Video for a new Source or Audio Track. Null for a `video` upload. */
   targetVideoId: string | null;
   /**
    * Where to send each part that is not stored yet: `PUT` the part's bytes to its `url`

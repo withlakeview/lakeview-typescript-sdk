@@ -2,6 +2,11 @@
 
 All notable changes to this package are listed here. Releases follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+- Pass `replaceVideoId` to `uploads.createSession()` to replace a Video's Source. The Upload Session's `purpose` is `replace_source`. Only the change in size counts against the storage Quota.
+- An Export Manifest can list `trim_pending` as the reason it skipped a Video. Read the export again once the cut plays.
+
 ## [0.8.0] - 2026-12-30
 
 0.8.0 reads answers from older Lakeview servers. If an older Lakeview leaves out a non-nullable field or sends it as `null`, the field reads as its type's empty value. This applies to nested objects and a resource's own `meta` too. A Video's `searchListing` is `false` and an Export Manifest's `skipped` is `[]`. Before, the call failed with `missing_field` even though a write may have taken effect. Only an answer without required `data`, a resource without `id` or a list page without its paging fields still gives `missing_field`.

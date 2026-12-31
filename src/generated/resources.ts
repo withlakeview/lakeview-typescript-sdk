@@ -1574,18 +1574,6 @@ export class VideosOperations extends ResourceBase {
   }
 
   /**
-   * Revoke a watch link
-   *
-   * The link stops working at once. People already watching are cut off when their current
-   * playlist expires. Revoking a link twice is harmless. A Screening's HLS link is revoked
-   * here too. A Folder share link id returns 403;
-   * revoke it through `DELETE /folder-share-links/{shareLink}`. Returns no content.
-   */
-  revokeWatchLink(watchLinkId: string, options?: RequestOptions): Promise<void> {
-    return this.sendNone(OPS.watchLinksDestroy, [watchLinkId], undefined, options);
-  }
-
-  /**
    * Change a watch link
    *
    * Turns `allows_download` on or off for a link that was already sent. The link's address stays
@@ -1596,6 +1584,18 @@ export class VideosOperations extends ResourceBase {
    */
   updateWatchLink(watchLinkId: string, params: M.AllowsDownloadParams, options?: RequestOptions): Promise<M.WatchLink> {
     return this.sendOne(OPS.watchLinksUpdate, [watchLinkId], params, options);
+  }
+
+  /**
+   * Revoke a watch link
+   *
+   * The link stops working at once. People already watching are cut off when their current
+   * playlist expires. Revoking a link twice is harmless. A Screening's HLS link is revoked
+   * here too. A Folder share link id returns 403;
+   * revoke it through `DELETE /folder-share-links/{shareLink}`. Returns no content.
+   */
+  revokeWatchLink(watchLinkId: string, options?: RequestOptions): Promise<void> {
+    return this.sendNone(OPS.watchLinksDestroy, [watchLinkId], undefined, options);
   }
 }
 
